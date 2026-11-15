@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <script>
+        // Apply the saved theme before first paint so there's no flash of the wrong theme.
+        (function () {
+            try {
+                if (localStorage.getItem("autonexus_theme") === "light") {
+                    document.documentElement.classList.add("light");
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#080b0f">
+    <meta name="description" content="AutoNexus - smart vehicle assistance: garage, documents, reminders, mechanics, SOS and an AI assistant.">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <title>AutoNexus | Smart Vehicle Assistance</title>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

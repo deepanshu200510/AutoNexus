@@ -1,0 +1,486 @@
+/* AutoNexus shared theme layer.
+   Loaded on every page AFTER that page's own stylesheet.
+   Dark is the default look (unchanged). Adding "light" to <html> — done by
+   the inline script in <head>, before first paint — switches the app to
+   the light palette below. The same class/key is used everywhere so the
+   toggle on the Dashboard is reflected on every other page, including
+   after a refresh.
+*/
+
+/* ------------------------------------------------------------------ *
+ * 1) Invisible scrollbars, everywhere, in both themes.
+ *    Scrolling still works — only the visible track/thumb is hidden.
+ * ------------------------------------------------------------------ */
+*{
+    scrollbar-width:none;        /* Firefox */
+    -ms-overflow-style:none;     /* old Edge/IE */
+}
+*::-webkit-scrollbar{            /* Chrome, Safari, new Edge */
+    width:0;
+    height:0;
+    display:none;
+}
+html,body{
+    overflow-x:hidden;
+}
+
+/* Profile and notification controls are clickable on every page. */
+.profile,
+.notification,
+.profile-mini{
+    cursor:pointer;
+}
+
+/* ------------------------------------------------------------------ *
+ * 2) Light theme — redefines every CSS variable name used across the
+ *    app's stylesheets (names differ slightly page to page), then
+ *    repaints the hardcoded dark surfaces that don't read from a
+ *    variable so every page reskins consistently.
+ * ------------------------------------------------------------------ */
+html.light{
+    color-scheme:light;
+
+    /* dashboard.css naming */
+    --gold:#8B6B2E;
+    --gold-dark:#6b5322;
+    --bg:#f2ede3;
+    --card:#ffffff;
+    --card2:#faf7f0;
+    --line:rgba(139,107,46,.25);
+    --text:#1c1a16;
+    --muted:#736a5c;
+
+    /* naming shared by my-vehicle / mechanics-map / ai-assistant /
+       documents / profile / reminders / emergency-sos */
+    --primary:#8B6B2E;
+    --primary-dark:#6b5322;
+    --card-2:#faf7f0;
+    --border:rgba(139,107,46,.25);
+
+    /* style.css (landing page) naming */
+    --dark:#f2ede3;
+    --light:#1c1a16;
+    --gray:#736a5c;
+    --secondary:#e8ded0;
+}
+
+html.light body{
+    background:var(--bg) !important;
+    color:var(--text) !important;
+}
+
+/* Structural surfaces: cards, panels, boxes, modals, notices, tables,
+   search pills, list rows — repainted regardless of whether the
+   original rule used a variable or a hardcoded dark hex.
+   [class$="..."] (ends-with) is used instead of a plain substring match
+   so this only catches real container classes like "vehicle-card" or
+   "health-panel" — not unrelated classes that merely contain the same
+   word, e.g. icon classes like "fa-id-card" or text classes like
+   "panel-header"/"panel-title". */
+html.light [class$="card"]:not(i),
+html.light [class$="panel"]:not(i),
+html.light [class$="-box"]:not(i),
+html.light [class*="modal-content"],
+html.light [class$="notice"],
+html.light [class$="reminder"],
+html.light table,
+html.light .topbar .search-box,
+html.light .vehicle-search,
+html.light .document-search,
+html.light .reminder-search,
+html.light .history-search,
+html.light .icon-btn,
+html.light .notification,
+html.light .side-link,
+html.light .message.bot .bubble,
+html.light .toolbar,
+html.light .booking-controls,
+html.light .empty-state{
+    background:var(--card) !important;
+    border-color:var(--border,var(--line)) !important;
+    color:var(--text) !important;
+}
+
+html.light input,
+html.light select,
+html.light textarea{
+    background:#ffffff !important;
+    color:var(--text) !important;
+    border-color:var(--border,var(--line)) !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder{
+    color:var(--muted) !important;
+}
+
+html.light th{
+    color:var(--muted) !important;
+}
+html.light td{
+    color:var(--text) !important;
+}
+html.light th,
+html.light td{
+    border-color:var(--border,var(--line)) !important;
+}
+
+/* The sidebar keeps its dark navy in both themes — it's the app's
+   brand chrome, not a themeable content surface. Text stays white;
+   the active/hover nav pill already sets its own dark text (#111)
+   against its gold background and must not be touched here. */
+html.light .sidebar,
+html.light .sidebar *{
+    color:#fff;
+}
+html.light .sidebar li:hover,
+html.light .sidebar li.active,
+html.light .sidebar li:hover *,
+html.light .sidebar li.active *{
+    color:#111;
+}
+
+/* ------------------------------------------------------------------ *
+ * 3) Light theme readability fixes (added during the React migration).
+ *    Several page stylesheets hard-code near-white text (#fff / #eee /
+ *    #ddd / #bbb) that the light palette above never repainted, so on
+ *    the light background these were close to invisible: the dashboard
+ *    registration number and list titles, table names, calendar days,
+ *    AI tool names, etc. Bright status greens/yellows are also darkened
+ *    so they stay readable on white.
+ * ------------------------------------------------------------------ */
+html.light #heroNumber,
+html.light .list-copy strong,
+html.light td strong,
+html.light .mechanic-cell strong,
+html.light .selected-placeholder h2,
+html.light .due-normal,
+html.light .calendar-day.current-month:not(.today),
+html.light .tool-row strong{
+    color:var(--text) !important;
+}
+html.light .health-item strong{
+    color:var(--muted) !important;
+}
+html.light .security-item{
+    background:var(--card-2,var(--card2)) !important;
+    border-color:var(--border,var(--line)) !important;
+}
+html.light .live-pill,
+html.light #healthScore,
+html.light .badge-status.good,
+html.light .status-badge.completed,
+html.light .vehicle-top .status.active,
+html.light .reminder span.normal,
+html.light #healthRingLabel,
+html.light .expiry-valid,
+html.light .due-complete,
+html.light .history-status,
+html.light td .status.completed,
+html.light #vehicleHealthLabel,
+html.light .assistant-identity span{
+    color:#0b7f66 !important;
+}
+html.light .reminder span.warning,
+html.light .expiry-warning,
+html.light .expiry-badge,
+html.light .due-soon,
+html.light #assistanceStatus[style*="255, 208, 90"],
+html.light #assistanceStatus[style*="#ffd05a"]{
+    color:#9a6b00 !important;
+}
+
+/* ------------------------------------------------------------------ *
+ * 4) Light theme: remaining hard-coded black patches (round 2).
+ *    Found with an automated scan of every page in light mode. Each
+ *    of these used a literal #111 / rgba(0,0,0,..) background, so they
+ *    showed up as black blocks on the cream light background.
+ * ------------------------------------------------------------------ */
+
+/* Small chips, secondary buttons and icon buttons → soft cream */
+html.light .hero-tags span,
+html.light .hero-actions .secondary-btn,
+html.light .panel-title .secondary-btn,
+html.light .row-delete-btn,
+html.light .vehicle-actions button,
+html.light .locate-btn,
+html.light .favorite-btn,
+html.light .service-tag,
+html.light .selected-stat,
+html.light .action-btn.secondary,
+html.light .calendar-header button,
+html.light .small-action,
+html.light .add-contact,
+html.light .remove-history,
+html.light .chat-actions button,
+html.light .suggestions button,
+html.light .attach-btn,
+html.light .profile-badges span,
+html.light .detail-item,
+html.light .view-booking,
+html.light .health-breakdown .health-item{
+    background:var(--card-2,var(--card2,#faf7f0)) !important;
+    border:1px solid var(--border,var(--line)) !important;
+    color:var(--text) !important;
+}
+html.light .favorite-btn{ color:#b9ad99 !important; }
+html.light .favorite-btn.active{ color:#e04f5f !important; background:rgba(224,79,95,.1) !important; border-color:rgba(224,79,95,.35) !important; }
+html.light .vehicle-actions .delete,
+html.light .remove-history,
+html.light .row-delete-btn:not(.neutral){ color:#b42d2d !important; }
+html.light .set-active.is-active{ color:#0b7f66 !important; border-color:rgba(11,127,102,.35) !important; }
+html.light .service-tag.an-free-tag{ background:rgba(11,127,102,.1) !important; border-color:rgba(11,127,102,.3) !important; color:#0b7f66 !important; }
+
+/* Progress tracks (health bars, storage bar) → light grey track */
+html.light .health-item > div,
+html.light .storage-bar,
+html.light .health-bar{
+    background:#e7e0d2 !important;
+}
+
+/* Floating map controls / overlays → white glass */
+html.light .map-live,
+html.light .map-locate,
+html.light .map-status,
+html.light .map-overlay button,
+html.light .map-legend,
+html.light .leaflet-control-zoom a,
+html.light .leaflet-popup-content-wrapper,
+html.light .leaflet-popup-tip{
+    background:rgba(255,255,255,.94) !important;
+    color:var(--text) !important;
+    border-color:var(--border,var(--line)) !important;
+    box-shadow:0 6px 18px rgba(60,45,20,.14) !important;
+}
+html.light .leaflet-popup-content-wrapper *{ color:var(--text); }
+html.light .leaflet-popup-content-wrapper button{ color:#fff !important; }
+html.light .leaflet-control-attribution{
+    background:rgba(255,255,255,.8) !important;
+    color:#5c5446 !important;
+}
+html.light .leaflet-control-attribution a{ color:#6b5322 !important; }
+html.light .leaflet-container{ background:#e9e4da !important; }
+
+/* Cards and list items that weren't caught by the [class$="card"] rule */
+html.light .mechanic-card,
+html.light .mechanic-card.selected,
+html.light .quick-card.sos,
+html.light .api-note,
+html.light .safety-note,
+html.light .chat-input-area,
+html.light .ai-disclaimer,
+html.light .message.bot .bubble,
+html.light .bubble{
+    background:var(--card) !important;
+    border-color:var(--border,var(--line)) !important;
+    color:var(--text) !important;
+}
+html.light .mechanic-card.selected{ border-color:var(--primary) !important; box-shadow:0 0 0 1px var(--primary) inset; }
+html.light .message.user .bubble{ background:var(--primary) !important; color:#fff !important; }
+html.light .quick-card.sos{ border-color:rgba(201,58,58,.35) !important; background:rgba(201,58,58,.05) !important; }
+html.light .quick-card.sos strong{ color:#b42d2d !important; }
+html.light .api-note *,
+html.light .safety-note *{ color:var(--muted); }
+html.light .api-note strong{ color:var(--text); }
+
+/* Big banners/heroes that faded to black → soft tinted gradients */
+html.light .ai-banner{
+    background:linear-gradient(120deg,rgba(124,58,237,.10),rgba(255,255,255,.95) 70%) !important;
+    border:1px solid rgba(124,58,237,.22) !important;
+}
+html.light .sos-banner{
+    background:linear-gradient(120deg,rgba(201,58,58,.10),rgba(255,255,255,.95) 70%) !important;
+    border:1px solid rgba(201,58,58,.22) !important;
+}
+html.light .emergency-hero{
+    background:linear-gradient(120deg,rgba(201,58,58,.12),#ffffff 75%) !important;
+    border:1px solid rgba(201,58,58,.25) !important;
+}
+html.light .profile-hero{
+    background:linear-gradient(120deg,rgba(139,107,46,.14),#ffffff 75%) !important;
+    border:1px solid var(--border) !important;
+}
+html.light .ai-banner p,
+html.light .sos-banner p,
+html.light .emergency-hero p,
+html.light .profile-hero p{ color:var(--muted) !important; }
+html.light .ai-banner h2,
+html.light .sos-banner h2,
+html.light .emergency-hero h2,
+html.light .profile-hero h2{ color:var(--text) !important; }
+html.light .ai-banner button{ color:#5b3fc4 !important; }
+html.light .sos-banner button{ color:#b42d2d !important; }
+html.light .detail-item strong,
+html.light .message.bot .bubble strong,
+html.light .bubble strong{ color:var(--text) !important; }
+html.light .message.user .bubble strong{ color:#fff !important; }
+html.light .list-header{ border-color:var(--border) !important; }
+html.light .list-header p{ color:var(--muted) !important; }
+html.light #map{ border-color:var(--border) !important; }
+html.light .booking-detail-box strong{ color:var(--text) !important; }
+html.light .booking-detail-box span{ color:var(--muted) !important; }
+
+/* ------------------------------------------------------------------ *
+ * 5) Phones: the 90px icon rail took a quarter of the screen and made
+ *    cards clip at the right edge. Below 600px it becomes a bottom tab
+ *    bar (scrolls sideways if needed), and pages get the full width.
+ * ------------------------------------------------------------------ */
+@media (max-width:600px){
+    .sidebar{
+        position:fixed !important;
+        top:auto !important;
+        bottom:0 !important;
+        left:0 !important;
+        right:0 !important;
+        width:100% !important;
+        height:64px !important;
+        min-height:0 !important;
+        padding:0 6px !important;
+        z-index:90 !important;
+        display:flex !important;
+        flex-direction:row !important;
+        align-items:center !important;
+        border-right:0 !important;
+        border-top:1px solid rgba(200,169,106,.2) !important;
+        box-shadow:0 -8px 24px rgba(0,0,0,.25) !important;
+        overflow:hidden !important;
+    }
+    .sidebar .logo{ display:none !important; }
+    .sidebar ul{
+        display:flex !important;
+        flex-direction:row !important;
+        gap:2px !important;
+        width:100% !important;
+        margin:0 !important;
+        padding:0 !important;
+        overflow-x:auto !important;
+        justify-content:space-between !important;
+    }
+    .sidebar li{
+        flex:0 0 auto !important;
+        min-width:44px !important;
+        height:48px !important;
+        margin:0 !important;
+        padding:0 10px !important;
+        display:flex !important;
+        align-items:center !important;
+        justify-content:center !important;
+        border-radius:12px !important;
+    }
+    .sidebar li span{ display:none !important; }
+    .sidebar li i{ margin:0 !important; font-size:17px !important; }
+    .dashboard{
+        width:100% !important;
+        margin-left:0 !important;
+        padding:18px 16px 92px !important;
+    }
+    .an-toast-stack, .an-toast-container{ bottom:76px; }
+}
+
+/* ------------------------------------------------------------------ *
+ * 6) Light theme for Login / Signup / Verify / Forgot / Reset pages.
+ *    The photo side stays dark (it's a photo), but the form panel was
+ *    turned white by the generic [class$="panel"] rule while its text
+ *    stayed white, so the heading and labels vanished.
+ * ------------------------------------------------------------------ */
+html.light .login-form-panel,
+html.light .signup-form-panel{
+    background:#ffffff !important;
+    color:var(--text) !important;
+}
+html.light #loginForm h2,
+html.light .signup-form-header h2,
+html.light .login-form-header h2,
+html.light .an-auth-form h2{ color:#1c1a16 !important; }
+html.light .login-subtitle,
+html.light .signup-form-header p,
+html.light .login-form-header p,
+html.light .an-auth-form p{ color:#6b6356 !important; }
+html.light .login-field label,
+html.light .signup-field label,
+html.light .form-section-heading strong,
+html.light .password-note strong,
+html.light .login-options,
+html.light .login-options label{ color:#3d372e !important; }
+html.light .form-section-heading small,
+html.light .password-note span{ color:#7a7163 !important; }
+html.light .mini-label,
+html.light .form-section-heading > span{ color:#8B6B2E !important; }
+
+/* inputs: one light field instead of a dark icon block + white input */
+html.light .login-page .input-box input,
+html.light .an-auth-form .input-box input{
+    background:#faf7f0 !important;
+    color:#1c1a16 !important;
+    border-color:rgba(139,107,46,.28) !important;
+}
+html.light .login-page .input-box input:focus,
+html.light .an-auth-form .input-box input:focus{ background:#ffffff !important; border-color:#8B6B2E !important; box-shadow:0 0 0 3px rgba(139,107,46,.12) !important; }
+html.light .input-box i{ color:#8a7f6c !important; }
+html.light .premium-input{
+    background:#faf7f0 !important;
+    border-color:rgba(139,107,46,.28) !important;
+}
+html.light .premium-input:focus-within{ background:#ffffff !important; border-color:#8B6B2E !important; }
+html.light .premium-input input,
+html.light .premium-input select{
+    background:transparent !important;
+    border:0 !important;
+    color:#1c1a16 !important;
+}
+html.light .premium-input input[type="date"]{ color-scheme:light; }
+html.light .premium-input i{ color:#8a7f6c !important; }
+
+/* role switch, divider, notes, links */
+html.light .an-role-switch button{ background:#faf7f0 !important; border-color:rgba(139,107,46,.25) !important; color:#1c1a16 !important; }
+html.light .an-role-switch button.active{ background:rgba(139,107,46,.1) !important; border-color:#8B6B2E !important; box-shadow:0 0 0 1px #8B6B2E inset !important; }
+html.light .an-role-switch button i{ color:#8B6B2E !important; }
+html.light .an-divider{ color:#7a7163 !important; opacity:1 !important; }
+html.light .password-note{ background:rgba(139,107,46,.06) !important; border-color:rgba(139,107,46,.2) !important; }
+html.light .login-options a,
+html.light .login-footer,
+html.light .signup-footer{ color:#6b6356 !important; }
+html.light .login-options a,
+html.light .login-footer a,
+html.light .signup-footer a,
+html.light .an-auth-form a,
+html.light .an-link-btn{ color:#8B6B2E !important; }
+html.light body.login-page #authMessage,
+html.light #authMessage .an-form-message{ color:#6b5322 !important; background:rgba(139,107,46,.08) !important; }
+
+/* ------------------------------------------------------------------ *
+ * 7) One size system for every customer page, matching the Dashboard.
+ *    The other pages were built ~20% larger. "an-compact" is set on
+ *    <html> by AppLayout for every customer page except the Dashboard,
+ *    plus "an-scale" (smaller root size for rem-based content) where needed;
+ *    the shared chrome is pinned to the Dashboard's exact pixel sizes.
+ * ------------------------------------------------------------------ */
+html.an-scale{ font-size:13px; }
+
+/* sidebar: identical to the Dashboard (desktop/tablet only; phones use the bottom bar) */
+@media (min-width:601px){
+    html.an-compact .sidebar{ padding:30px 24px; }
+    html.an-compact .sidebar .logo{ gap:14px; margin-bottom:48px; }
+    html.an-compact .sidebar .logo h2{ font-size:28px; }
+    html.an-compact .sidebar .logo i{ font-size:32px; }
+    html.an-compact .sidebar li{ font-size:12px; padding:15px; gap:14px; margin-bottom:8px; border-radius:11px; }
+    html.an-compact .sidebar li i{ width:23px; font-size:16px; }
+}
+@media (min-width:601px) and (max-width:900px){
+    html.an-compact .sidebar{ padding:25px 10px; }
+}
+
+/* page header */
+html.an-compact .topbar{ margin-bottom:22px; }
+html.an-compact .welcome h1,
+html.an-compact .topbar h1{ font-size:37.6px; margin-top:4px; }
+html.an-compact .welcome p,
+html.an-compact .topbar > div > p{ font-size:10.9px; margin-top:5px; }
+html.an-compact .eyebrow,
+html.an-compact .section-label{ font-size:10.9px; letter-spacing:2px; }
+
+/* panels */
+html.an-compact .panel{ padding:20px; border-radius:18px; }
+html.an-compact .panel-header h2,
+html.an-compact .list-header h2,
+html.an-compact .panel-title h2{ font-size:16px; }
