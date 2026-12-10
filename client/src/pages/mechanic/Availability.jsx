@@ -106,198 +106,13 @@ function CapacityCard() {
         <div className="pt-card">
             <span className="pt-label">Capacity</span>
             <h2>Customers at a time</h2>
-            <p className="pt-help">{garage.offersWorkshop ? "How many vehicles you can work on at the same time (bays / mechanics)." : "How many jobs you can handle at the same time (usually 1 if you work alone)."} When you're full, overlapping bookings are blocked automatically.</p>
+            <p className="pt-help">How many vehicles you can work on at the same time (bays / mechanics). When you're full, overlapping bookings are blocked automatically.</p>
             <div className="pt-row">
                 <button type="button" className="pt-btn" aria-label="Decrease" onClick={() => setCapacity(c => Math.max(1, Number(c) - 1))}><i className="fas fa-minus" /></button>
                 <input className="pt-input pt-capacity" type="number" min="1" max="50" value={capacity} onChange={e => setCapacity(e.target.value)} aria-label="Capacity" />
                 <button type="button" className="pt-btn" aria-label="Increase" onClick={() => setCapacity(c => Math.min(50, Number(c) + 1))}><i className="fas fa-plus" /></button>
                 <button type="button" className="pt-btn primary" disabled={busy || Number(capacity) === garage.capacity} onClick={save}>Save</button>
             </div>
-        </div>
-    );
-}
-
-function ServiceAreaCard() {
-    const { garage, setGarage } = useGarage();
-    const toast = useToast();
-    const [form, setForm] = useState({ offersWorkshop: garage.offersWorkshop !== false, offersDoorstep: Boolean(garage.offersDoorstep), serviceRadiusKm: garage.serviceRadiusKm || 8, doorstepFee: garage.doorstepFee || 0 });
-    const [busy, setBusy] = useState(false);
-    const changed = form.offersWorkshop !== (garage.offersWorkshop !== false) || form.offersDoorstep !== Boolean(garage.offersDoorstep)
-        || Number(form.serviceRadiusKm) !== garage.serviceRadiusKm || Number(form.doorstepFee) !== (garage.doorstepFee || 0);
-    const save = async () => {
-        if (!form.offersWorkshop && !form.offersDoorstep) return toast("Keep at least one: workshop or doorstep.", true);
-        setBusy(true);
-        try {
-            const data = await api("/mechanic/settings", { method: "PATCH", body: { ...form, serviceRadiusKm: Number(form.serviceRadiusKm), doorstepFee: Number(form.doorstepFee) } });
-            setGarage(data.garage);
-            toast("Saved. Customers see the change straight away.");
-            emitDataChanged();
-        } catch (err) {
-            toast(err.message, true);
-        } finally {
-            setBusy(false);
-        }
-    };
-    return (
-        <div className="pt-card">
-            <span className="pt-label">How you work</span>
-            <h2>Workshop &amp; doorstep</h2>
-            <div className="pt-choice-list">
-                <label className={`pt-choice${form.offersWorkshop ? " selected" : ""}`}>
-                    <input type="checkbox" checked={form.offersWorkshop} onChange={e => setForm({ ...form, offersWorkshop: e.target.checked })} />
-                    <i className="fas fa-store" /><span><strong>Customers come to my garage</strong><small>Shown as a workshop on the map.</small></span>
-                </label>
-                <label className={`pt-choice${form.offersDoorstep ? " selected" : ""}`}>
-                    <input type="checkbox" checked={form.offersDoorstep} onChange={e => setForm({ ...form, offersDoorstep: e.target.checked })} />
-                    <i className="fas fa-motorcycle" /><span><strong>I go to customers</strong><small>Customers inside your travel distance can book doorstep service.</small></span>
-                </label>
-            </div>
-            {form.offersDoorstep && (
-                <div className="pt-form-grid mt-1">
-                    <label className="pt-field"><span>Travel distance <small>({form.serviceRadiusKm} km)</small></span>
-                        <input type="range" min="1" max="50" value={form.serviceRadiusKm} onChange={e => setForm({ ...form, serviceRadiusKm: Number(e.target.value) })} />
-                    </label>
-                    <label className="pt-field"><span>Visit fee (₹)</span><input type="number" min="0" step="10" value={form.doorstepFee} onChange={e => setForm({ ...form, doorstepFee: e.target.value })} /></label>
-                </div>
-            )}
-            <div className="pt-row mt-1"><button type="button" className="pt-btn primary" disabled={busy || !changed} onClick={save}><i className="fas fa-check" /> Save</button></div>
-        </div>
-    );
-}
-
-function HolidaysCard() {
-    const { garage, setGarage } = useGarage();
-    const toast = useToast();
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    const [list, setList] = useState(() => (garage.holidays || []).filter(h => h.date >= today));
-    const [date, setDate] = useState("");
-    const [reason, setReason] = useState("");
-    const [busy, setBusy] = useState(false);
-    const save = async next => {
-        setBusy(true);
-        try {
-            const data = await api("/mechanic/holidays", { method: "PUT", body: { holidays: next } });
-            setGarage(data.garage);
-            setList(data.garage.holidays);
-            toast(`${data.message}${data.declined ? ` ${data.declined} pending request(s) on those days were declined.` : ""}${data.acceptedOnDaysOff ? ` Heads up: ${data.acceptedOnDaysOff} accepted job(s) fall on a day off. Check your schedule.` : ""}`, Boolean(data.acceptedOnDaysOff), 6000);
-            emitDataChanged();
-        } catch (err) {
-            toast(err.message, true);
-        } finally {
-            setBusy(false);
-        }
-    };
-    const add = e => {
-        e.preventDefault();
-        if (!date) return;
-        if (list.some(h => h.date === date)) return toast("That day is already off.", true);
-        save([...list, { date, reason }]);
-        setDate("");
-        setReason("");
-    };
-    return (
-        <div className="pt-card">
-            <span className="pt-label">Days off</span>
-            <h2>Holidays &amp; leave</h2>
-            <p className="pt-help">Customers can't book you on these days. Pending requests on a new day off are declined automatically.</p>
-            <form className="pt-holiday-form" onSubmit={add}>
-                <input className="pt-input" type="date" min={today} value={date} onChange={e => setDate(e.target.value)} aria-label="Day off" required />
-                <input className="pt-input" maxLength={80} placeholder="Reason (optional), e.g. Diwali" value={reason} onChange={e => setReason(e.target.value)} />
-                <button type="submit" className="pt-btn primary" disabled={busy || !date}><i className="fas fa-plus" /> Add</button>
-            </form>
-            {list.length ? (
-                <ul className="pt-holiday-list">
-                    {list.map(h => (
-                        <li key={h.date}>
-                            <i className="fas fa-umbrella-beach" />
-                            <span><strong>{new Date(`${h.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</strong>{h.reason && <small>{h.reason}</small>}</span>
-                            <button type="button" className="pt-btn sm ghost" aria-label={`Remove ${h.date}`} disabled={busy} onClick={() => save(list.filter(x => x.date !== h.date))}><i className="fas fa-xmark" /></button>
-                        </li>
-                    ))}
-                </ul>
-            ) : <p className="pt-help">No days off planned.</p>}
-        </div>
-    );
-}
-
-/* ---------- Busy hours: block a few hours on a day ---------- */
-
-const fmt12 = t => {
-    const [h, m] = t.split(":").map(Number);
-    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-};
-export const busyLabel = b => `${fmt12(b.start)} – ${fmt12(b.end)}`;
-const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-
-/** Saves the whole busy-times list (the server drops past ones and declines clashing requests). */
-export function useSaveBlocked() {
-    const { setGarage } = useGarage();
-    const toast = useToast();
-    const [busy, setBusy] = useState(false);
-    const save = async next => {
-        setBusy(true);
-        try {
-            const data = await api("/mechanic/blocked", { method: "PUT", body: { blocks: next.map(({ date, start, end, reason }) => ({ date, start, end, reason })) } });
-            setGarage(data.garage);
-            toast(`${data.message}${data.declined ? ` ${data.declined} request(s) in that time were declined.` : ""}${data.acceptedClashes ? ` Heads up: ${data.acceptedClashes} accepted job(s) fall in a busy time.` : ""}`, Boolean(data.acceptedClashes), 6000);
-            emitDataChanged();
-            return true;
-        } catch (err) {
-            toast(err.message, true);
-            return false;
-        } finally {
-            setBusy(false);
-        }
-    };
-    return { save, busy };
-}
-
-/** Form + list. With `fixedDate` it only handles that day (used in the calendar). */
-export function BusyTimes({ fixedDate = null, compact = false }) {
-    const { garage } = useGarage();
-    const { save, busy } = useSaveBlocked();
-    const today = localToday();
-    const all = (garage.blockedSlots || []).filter(b => b.date >= today);
-    const list = fixedDate ? all.filter(b => b.date === fixedDate) : all;
-    const [form, setForm] = useState({ date: fixedDate || today, start: "14:00", end: "16:00", reason: "" });
-    const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
-    const add = async e => {
-        e.preventDefault();
-        const block = { ...form, date: fixedDate || form.date };
-        if (await save([...all, block])) setForm(f => ({ ...f, reason: "" }));
-    };
-    const remove = b => save(all.filter(x => !(x.date === b.date && x.start === b.start)));
-    return (
-        <>
-            <form className={`pt-busy-form${fixedDate ? " fixed" : ""}`} onSubmit={add}>
-                {!fixedDate && <label className="pt-field"><span>Day</span><input type="date" min={today} required value={form.date} onChange={set("date")} /></label>}
-                <label className="pt-field"><span>From</span><input type="time" step="900" required value={form.start} onChange={set("start")} /></label>
-                <label className="pt-field"><span>To</span><input type="time" step="900" required value={form.end} onChange={set("end")} /></label>
-                <label className="pt-field grow"><span>Reason <small>(optional)</small></span><input maxLength={80} placeholder="e.g. Buying parts" value={form.reason} onChange={set("reason")} /></label>
-                <button type="submit" className="pt-btn primary" disabled={busy}><i className="fas fa-ban" /> Block</button>
-            </form>
-            {list.length ? (
-                <ul className="pt-holiday-list">
-                    {list.map(b => (
-                        <li key={`${b.date}-${b.start}`}>
-                            <i className="fas fa-hourglass-half" />
-                            <span><strong>{fixedDate ? busyLabel(b) : `${new Date(`${b.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })} · ${busyLabel(b)}`}</strong>{b.reason && <small>{b.reason}</small>}</span>
-                            <button type="button" className="pt-btn sm ghost" aria-label="Remove busy time" disabled={busy} onClick={() => remove(b)}><i className="fas fa-xmark" /></button>
-                        </li>
-                    ))}
-                </ul>
-            ) : !compact && <p className="pt-help">No busy times planned.</p>}
-        </>
-    );
-}
-
-function BusyTimesCard() {
-    return (
-        <div className="pt-card">
-            <span className="pt-label">Busy hours</span>
-            <h2>Block a few hours</h2>
-            <p className="pt-help">Out for parts or a personal errand? Block that time and customers can't book it. The rest of the day stays open.</p>
-            <BusyTimes />
         </div>
     );
 }
@@ -359,17 +174,12 @@ function HoursCard() {
 export default function Availability() {
     return (
         <>
-            <PortalHeader eyebrow="Your garage" title="Hours & status" subtitle="Your weekly hours, days off, open/closed status, how many customers you take at once, and how you work." />
+            <PortalHeader eyebrow="Your garage" title="Hours & status" subtitle="Open or close your garage, set how many customers you take at once, and your weekly hours." />
             <div className="pt-grid main-side">
-                <div className="pt-stack">
-                    <HoursCard />
-                    <HolidaysCard />
-                    <BusyTimesCard />
-                </div>
+                <HoursCard />
                 <div className="pt-stack">
                     <StatusCard />
                     <CapacityCard />
-                    <ServiceAreaCard />
                 </div>
             </div>
         </>

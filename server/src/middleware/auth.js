@@ -27,6 +27,7 @@ const requireAuth = asyncHandler(async (req, res, next) => {
     if (!user) throw new ApiError(401, "This account no longer exists.");
     if ((payload.v || 0) !== (user.tokenVersion || 0)) throw new ApiError(401, "Your password was changed. Please sign in again.");
     if (user.status === "blocked") throw new ApiError(403, `This account has been blocked${user.blockedReason ? `: ${user.blockedReason}` : "."}`, { code: "BLOCKED" });
+    if (!user.emailVerified) throw new ApiError(403, "Please verify your email first.", { code: "EMAIL_NOT_VERIFIED" });
 
     req.user = user;
     next();

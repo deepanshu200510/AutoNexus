@@ -35,17 +35,6 @@ export function RequireRole({ role, children }) {
 /** Customer area: original sidebar + pages + shared notification drawer. */
 export default function AppLayout() {
     const { user } = useAuth();
-    const { pathname } = useLocation();
-
-    // The Dashboard was designed more compact than the other pages. Every other customer page gets
-    // the "an-compact" scale (see theme.css section 7) so sizes match the Dashboard everywhere.
-    useEffect(() => {
-        const root = document.documentElement;
-        root.classList.toggle("an-compact", !pathname.startsWith("/dashboard"));
-        // Find Mechanics' own content was already Dashboard-sized; only scale the others.
-        root.classList.toggle("an-scale", !pathname.startsWith("/dashboard") && !pathname.startsWith("/mechanics"));
-        return () => root.classList.remove("an-compact", "an-scale");
-    }, [pathname]);
     useReminderAlerts(Boolean(user) && user.role === "customer" && (!user.settings || user.settings.notifications !== false));
 
     return (

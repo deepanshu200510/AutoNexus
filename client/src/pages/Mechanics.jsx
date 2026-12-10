@@ -4,17 +4,14 @@ import usePageStyles from "../hooks/usePageStyles";
 import mechanicsCss from "../styles/pages/mechanics.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
-import MapPicker from "../components/MapPicker";
 import { AuthImage } from "../components/AuthFile";
 import { NotificationBell, ProfileShortcut } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useToast } from "../context/ToastContext";
-import { useConfirm } from "../context/ConfirmContext";
-import { StatusBadge } from "../components/PortalLayout";
 import { formatDate, formatTime, getActiveVehicle, todayISO } from "../lib/format";
 import { getUserLocation, INDIA_CENTER } from "../lib/location";
-import { createMap, destroyMap, divIcon, escapeHTML, L } from "../lib/map";
-import { Countdown, FlexPicker, priceRange } from "./mechanic/shared";
+import { createMap, divIcon, escapeHTML, L } from "../lib/map";
+import { priceRange } from "./mechanic/shared";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -28,19 +25,9 @@ function ratingText(g) {
     return g.rating !== null ? `★ ${g.rating.toFixed(1)} (${g.ratingCount})` : "New";
 }
 
-// "Comes to you · ₹149 visit" / "Individual mechanic" etc.
-function providerTags(g) {
-    const tags = [];
-    if (!g.offersWorkshop) tags.push({ key: "solo", icon: "fa-user-gear", text: "Individual mechanic" });
-    if (g.comesToYou) tags.push({ key: "door", icon: "fa-motorcycle", text: `Comes to you${g.doorstepFee ? ` · ₹${g.doorstepFee} visit` : " · free visit"}` });
-    if (g.offersWorkshop && g.visitable) tags.push({ key: "shop", icon: "fa-store", text: "Workshop" });
-    return tags;
-}
-
 function popupHtml(g) {
     return `
         <div class="popup-title">${escapeHTML(g.name)}</div>
-        <div class="popup-location">${providerTags(g).map(t => escapeHTML(t.text)).join(" · ")}</div>
         <div class="popup-location">${escapeHTML(g.address)}</div>
         <div class="popup-rating">${ratingText(g)} • ${g.distance.toFixed(1)} km • ${escapeHTML(g.live.label)}</div>
         <div class="popup-service">${g.serviceTags.map(escapeHTML).join(" • ")}</div>
@@ -53,7 +40,7 @@ const plusDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString()
  * Book a real garage: service → vehicle → date → free slot → exact or flexible time.
  * Exported so other pages (e.g. "Book again" in Profile) can reuse it.
  */
-export function BookingModal({ garage, vehicles, onClose, initialServiceId, origin, initialVehicle, initialSpot, initialMode }) {
+export function BookingModal({ garage, vehicles, onClose, initialServiceId }) {
     const toast = useToast();
     const navigate = useNavigate();
     const active = getActiveVehicle(vehicles);
@@ -61,17 +48,13 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
     const today = todayISO();
     const [form, setForm] = useState({
         serviceId: initialServiceId || (services[0] && services[0].id) || "",
-        vehicle: (initialVehicle && vehicles.some(v => v.id === initialVehicle) && initialVehicle) || (active ? active.id : ""),
+        vehicle: active ? active.id : "",
         date: today,
         time: "",
         timeMode: "strict",
         flexMinutes: 30,
-        notes: "",
-        // Garages that only come to you start on doorstep; everyone else on "visit the garage".
-        serviceMode: (initialMode === "doorstep" && garage.offersDoorstep) || (initialMode === "workshop" && !garage.offersWorkshop) || (!initialMode && garage.offersDoorstep && (!garage.offersWorkshop || (garage.comesToYou && !garage.visitable))) ? "doorstep" : "workshop"
+        notes: ""
     });
-    const [spot, setSpot] = useState(() => (initialSpot ? { lat: initialSpot.lat, lng: initialSpot.lng, address: initialSpot.address || "" } : origin ? { lat: origin.lat, lng: origin.lng, address: "" } : { lat: undefined, lng: undefined, address: "" }));
-    const canChooseMode = garage.offersWorkshop && garage.offersDoorstep;
     const [slots, setSlots] = useState({ loading: true, list: [], open: true });
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -92,7 +75,7 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
                 if (cancelled) return;
                 // Times that have already passed today aren't worth showing at all.
                 const upcoming = data.slots.filter(sl => !/already passed/i.test(sl.reason || ""));
-                setSlots({ loading: false, list: upcoming, open: data.open, hours: data.hours, holiday: data.holiday, allPassed: data.slots.length > 0 && !upcoming.length });
+                setSlots({ loading: false, list: upcoming, open: data.open, hours: data.hours, allPassed: data.slots.length > 0 && !upcoming.length });
                 setForm(prev => (data.slots.some(s => s.time === prev.time && s.available) ? prev : { ...prev, time: "" }));
             })
             .catch(err => !cancelled && setSlots({ loading: false, list: [], open: false, error: err.message }));
@@ -104,20 +87,12 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
         if (!vehicles.length) return setError("Add a vehicle on the My Vehicles page before booking.");
         if (!form.serviceId) return setError("Choose a service.");
         if (!form.time) return setError("Pick a time slot.");
-        if (form.serviceMode === "doorstep" && !Number.isFinite(spot.lat)) return setError("Drop a pin where the mechanic should come.");
-        if (form.serviceMode === "doorstep" && !spot.address.trim()) return setError("Add your address or a landmark so the mechanic can find you.");
         setBusy(true);
         setError("");
         try {
             const data = await api("/bookings", {
                 method: "POST",
-                body: {
-                    garage: garage.id,
-                    ...form,
-                    flexMinutes: form.timeMode === "flexible" ? Number(form.flexMinutes) : 0,
-                    serviceLocation: form.serviceMode === "doorstep" ? { lat: spot.lat, lng: spot.lng, address: spot.address.trim() } : undefined,
-                    customerLocation: origin ? { lat: origin.lat, lng: origin.lng } : undefined
-                }
+                body: { garage: garage.id, ...form, flexMinutes: form.timeMode === "flexible" ? Number(form.flexMinutes) : 0 }
             });
             toast(data.message);
             emitDataChanged();
@@ -135,7 +110,7 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
         <Modal open onClose={() => onClose(false)} id="bookingModal">
             <span className="section-label">BOOK MECHANIC</span>
             <h2 id="bookingTitle">Book {garage.name}</h2>
-            <p className="modal-subtitle" id="bookingSubtitle">{garage.address}{garage.distance !== undefined ? ` • ${garage.distance.toFixed(1)} km away` : ""}</p>
+            <p className="modal-subtitle" id="bookingSubtitle">{garage.address} • {garage.distance !== undefined ? `${garage.distance.toFixed(1)} km away` : ""}</p>
 
             {!vehicles.length ? (
                 <div className="an-booking-empty">
@@ -157,31 +132,6 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
                             {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}{v.number ? ` - ${v.number}` : ""}</option>)}
                         </select>
                     </label>
-                    <div className="an-field-block">
-                        <span className="an-field-label">Where should the work happen?</span>
-                        {canChooseMode ? (
-                            <div className="an-seg" role="radiogroup" aria-label="Where">
-                                <button type="button" role="radio" aria-checked={form.serviceMode === "workshop"} className={form.serviceMode === "workshop" ? "active" : ""} onClick={() => set("serviceMode", "workshop")}>
-                                    <i className="fas fa-store" /> Visit the garage
-                                </button>
-                                <button type="button" role="radio" aria-checked={form.serviceMode === "doorstep"} className={form.serviceMode === "doorstep" ? "active" : ""} onClick={() => set("serviceMode", "doorstep")}>
-                                    <i className="fas fa-motorcycle" /> Come to me
-                                </button>
-                            </div>
-                        ) : (
-                            <p className="an-muted"><i className={`fas ${form.serviceMode === "doorstep" ? "fa-motorcycle" : "fa-store"}`} /> {form.serviceMode === "doorstep" ? "This mechanic comes to you." : "You'll take your vehicle to the garage."}</p>
-                        )}
-                        {form.serviceMode === "doorstep" && (
-                            <div className="an-doorstep">
-                                <p className="an-muted">Drop the pin where the mechanic should come (they travel up to {garage.serviceRadiusKm} km){garage.doorstepFee ? `. Visit fee: ₹${garage.doorstepFee}` : ". No visit fee"}.</p>
-                                <MapPicker lat={spot.lat} lng={spot.lng} height={220} hint="Click the map to drop a pin where you are."
-                                    onChange={p => setSpot(prev => ({ lat: p.lat, lng: p.lng, address: p.address && (!prev.address || prev.address === prev._auto) ? p.address : prev.address, _auto: p.address || prev._auto }))} />
-                                <label>Address or landmark
-                                    <input type="text" maxLength={200} required placeholder="e.g. House 12, near Sector 17 market" value={spot.address} onChange={e => setSpot(prev => ({ ...prev, address: e.target.value }))} />
-                                </label>
-                            </div>
-                        )}
-                    </div>
                     <label>Date
                         <input id="bookingDate" type="date" required min={today} max={plusDays(today, 30)} value={form.date} onChange={e => set("date", e.target.value)} />
                     </label>
@@ -191,7 +141,6 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
                         {slots.loading ? <p className="an-muted"><i className="fas fa-spinner fa-spin" /> Checking free slots…</p>
                             : slots.error ? <p className="an-muted">{slots.error}</p>
                                 : slots.allPassed ? <p className="an-muted"><i className="fas fa-moon" /> No more slots today. Pick tomorrow or another date.</p>
-                                : slots.holiday ? <p className="an-muted"><i className="fas fa-umbrella-beach" /> Day off: {slots.holiday}. Try another date.</p>
                                 : !slots.open || !slots.list.length ? <p className="an-muted"><i className="fas fa-store-slash" /> Closed on this day. Try another date.</p>
                                     : (
                                         <>
@@ -221,11 +170,11 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
                             </button>
                         </div>
                         {form.timeMode === "flexible" && (
-                            <div className="an-flex-wrap">
-                                <span className="an-flex-hint">How flexible are you?</span>
-                                <FlexPicker value={form.flexMinutes} onChange={mins => set("flexMinutes", mins)} time={form.time} />
-                                <small className="an-muted">The garage confirms an exact time inside this window. A wider window makes it easier to fit you in.</small>
-                            </div>
+                            <label className="an-range">
+                                <span>Give or take <strong>±{form.flexMinutes} min</strong></span>
+                                <input type="range" min="15" max="60" step="15" value={form.flexMinutes} onChange={e => set("flexMinutes", Number(e.target.value))} aria-label="Flexible window in minutes" />
+                                <small>The garage confirms an exact time inside this window. A wider window makes it easier to fit you in.</small>
+                            </label>
                         )}
                         {form.time && (
                             <p className="an-summary">
@@ -264,15 +213,7 @@ function GarageDetails({ garage, onBook, onClose }) {
             <span className="section-label">GARAGE DETAILS</span>
             <h2>{g.name}</h2>
             <p className="modal-subtitle">{g.address}{g.phone ? ` • ${g.phone}` : ""}</p>
-            <div className="an-provider-tags">
-                {!g.offersWorkshop && <span className="an-ptag solo"><i className="fas fa-user-gear" /> Individual mechanic</span>}
-                {g.offersWorkshop && <span className="an-ptag shop"><i className="fas fa-store" /> Workshop</span>}
-                {g.offersDoorstep && <span className="an-ptag door"><i className="fas fa-motorcycle" /> Doorstep within {g.serviceRadiusKm} km{g.doorstepFee ? ` · ₹${g.doorstepFee} visit` : " · free visit"}</span>}
-                {g.experienceYears > 0 && <span className="an-ptag"><i className="fas fa-award" /> {g.experienceYears} yrs experience</span>}
-                {g.vehicleTypes && <span className="an-ptag"><i className="fas fa-car-side" /> {g.vehicleTypes.map(v => ({ car: "Cars", bike: "Bikes", commercial: "Commercial" }[v])).join(", ")}</span>}
-            </div>
             {g.description && <p className="an-muted">{g.description}</p>}
-            {g.holidays && g.holidays.length > 0 && <p className="an-muted"><i className="fas fa-umbrella-beach" /> Days off: {g.holidays.map(h => new Date(`${h.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })).join(", ")}</p>}
 
             {g.photos && g.photos.length > 0 && (
                 <div className="an-photo-strip">
@@ -315,99 +256,6 @@ function GarageDetails({ garage, onBook, onClose }) {
     );
 }
 
-const ACTIVE_BOOKINGS = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"];
-
-/** Your bookings, right on the Find Mechanics page: live status + the most common actions. */
-function MyBookingsPanel() {
-    const navigate = useNavigate();
-    const toast = useToast();
-    const confirm = useConfirm();
-    const { data } = useApiData("/bookings", { initial: { bookings: [] } });
-    const [tab, setTab] = useState("active");
-    const [busy, setBusy] = useState("");
-    const all = (data && data.bookings) || [];
-    const active = all.filter(b => ACTIVE_BOOKINGS.includes(b.status));
-    const past = all.filter(b => !ACTIVE_BOOKINGS.includes(b.status)).slice(0, 6);
-    const list = tab === "active" ? active : past;
-
-    const act = async (key, path, options) => {
-        setBusy(key);
-        try {
-            const res = await api(path, options);
-            toast(res.message);
-            emitDataChanged();
-        } catch (err) {
-            toast(err.message, true);
-        } finally {
-            setBusy("");
-        }
-    };
-    const cancel = async b => {
-        const reason = await confirm({ title: `Cancel the booking with ${b.mechanic}?`, message: "The garage is notified straight away.", input: { label: "Reason (optional)", required: false, multiline: false }, confirmText: "Cancel booking", cancelText: "Keep it", danger: true });
-        if (reason === null || reason === false) return;
-        act(b.id + "c", `/bookings/${b.id}/cancel`, { method: "POST", body: { reason } });
-    };
-    const when = b => (b.confirmedDate
-        ? `${formatDate(b.confirmedDate)}, ${formatTime(b.confirmedTime)}`
-        : `${formatDate(b.date)}, ${formatTime(b.time)}${b.timeMode === "flexible" ? ` ±${b.flexMinutes} min` : ""}`);
-
-    return (
-        <section className="panel an-my-bookings" id="myBookings">
-            <div className="an-my-bookings-head">
-                <div>
-                    <span className="section-label">YOUR BOOKINGS</span>
-                    <h2>My Bookings</h2>
-                </div>
-                <div className="an-seg" role="tablist">
-                    <button type="button" role="tab" aria-selected={tab === "active"} className={tab === "active" ? "active" : ""} onClick={() => setTab("active")}>Active ({active.length})</button>
-                    <button type="button" role="tab" aria-selected={tab === "past"} className={tab === "past" ? "active" : ""} onClick={() => setTab("past")}>Past</button>
-                </div>
-            </div>
-            {!list.length ? (
-                <p className="an-muted an-my-bookings-empty">
-                    <i className="fas fa-calendar" /> {tab === "active" ? "No active bookings. Pick a garage above and tap Book Now." : "No past bookings yet."}
-                </p>
-            ) : (
-                <div className="an-booking-rows">
-                    {list.map(b => (
-                        <div className={`an-booking-row${b.status === "TimeProposed" ? " attention" : ""}`} key={b.id}>
-                            <div className="an-booking-icon"><i className="fas fa-screwdriver-wrench" /></div>
-                            <div className="an-booking-main">
-                                <strong>{b.mechanic}</strong>
-                                <span>{b.service} · {b.vehicleName || "Vehicle"}{b.serviceMode === "doorstep" ? " · Doorstep" : ""}</span>
-                                <span>{when(b)}</span>
-                                {b.status === "OnTheWay" && <span className="an-booking-note">Your mechanic is on the way</span>}
-                                {b.status === "TimeProposed" && <span className="an-booking-note">New time suggested: {formatDate(b.proposedDate)}, {formatTime(b.proposedTime)}</span>}
-                            </div>
-                            <div className="an-booking-side">
-                                <StatusBadge status={b.status} />
-                                {b.status === "Requested" && <Countdown expiresAt={b.expiresAt} />}
-                            </div>
-                            <div className="an-booking-actions">
-                                {b.status === "TimeProposed" && (
-                                    <>
-                                        <button type="button" className="action-btn primary" disabled={!!busy} onClick={() => act(b.id + "a", `/bookings/${b.id}/proposal`, { method: "POST", body: { accept: true } })}>Accept time</button>
-                                        <button type="button" className="action-btn secondary" disabled={!!busy} onClick={() => act(b.id + "d", `/bookings/${b.id}/proposal`, { method: "POST", body: { accept: false } })}>Decline</button>
-                                    </>
-                                )}
-                                {["Requested", "Accepted"].includes(b.status) && (
-                                    <button type="button" className="action-btn secondary" disabled={!!busy} onClick={() => cancel(b)}>Cancel</button>
-                                )}
-                                {b.garagePhone && ACTIVE_BOOKINGS.includes(b.status) && (
-                                    <a className="action-btn secondary" href={`tel:${b.garagePhone}`} title={`Call ${b.garagePhone}`}><i className="fas fa-phone" /></a>
-                                )}
-                                <button type="button" className="action-btn secondary" onClick={() => navigate("/bookings", { state: { openBooking: b.id } })}>
-                                    {b.status === "Completed" && !b.rating ? "Rate" : "Details"}
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
-        </section>
-    );
-}
-
 export default function Mechanics() {
     usePageStyles(mechanicsCss);
     const toast = useToast();
@@ -420,22 +268,15 @@ export default function Mechanics() {
     const markers = useRef(new Map());
     const detailsRef = useRef(null);
     const selectRef = useRef(null);
-    const openDetailsRef = useRef(null);
 
     const [garages, setGarages] = useState([]);
     const [categories, setCategories] = useState({});
-    const [nearest, setNearest] = useState(null);
     const [selectedId, setSelectedId] = useState(null);
     const [center, setCenter] = useState(null);
     const [status, setStatus] = useState("Loading garages...");
     const [resultsNote, setResultsNote] = useState("Finding nearby garages...");
-    // ?category=battery (e.g. from the AI assistant's "Find battery mechanics" button)
-    const [category, setCategory] = useState(() => {
-        try { return new URLSearchParams(window.location.search).get("category") || "all"; } catch { return "all"; }
-    });
+    const [category, setCategory] = useState("all");
     const [openOnly, setOpenOnly] = useState(false);
-    const [mode, setMode] = useState("all"); // all | workshop | doorstep
-    const [vehicleType, setVehicleType] = useState("all"); // all | car | bike | commercial
     const [sort, setSort] = useState("distance");
     const [radius, setRadius] = useState(10);
     const [search, setSearch] = useState("");
@@ -458,12 +299,10 @@ export default function Mechanics() {
             const data = await api("/garages/nearby", { query: { lat, lng, radiusKm } });
             setGarages(data.garages);
             setCategories(data.categories || {});
-            setNearest(data.nearest || null);
             setStatus(`${data.garages.length} garage${data.garages.length === 1 ? "" : "s"} within ${data.radiusKm} km`);
             setResultsNote("");
         } catch (err) {
             setGarages([]);
-            setNearest(null);
             setStatus("Couldn't load garages.");
             setResultsNote(err.message);
         }
@@ -481,13 +320,7 @@ export default function Mechanics() {
         }
         map.on("popupopen", event => {
             const button = event.popup.getElement() && event.popup.getElement().querySelector("[data-garage]");
-            // "View Details" opens the full details window (services, prices, hours, photos, reviews).
-            if (button) button.onclick = () => {
-                const id = button.getAttribute("data-garage");
-                map.closePopup();
-                if (selectRef.current) selectRef.current(id, false);
-                if (openDetailsRef.current) openDetailsRef.current(id);
-            };
+            if (button) button.onclick = () => selectRef.current && selectRef.current(button.getAttribute("data-garage"), true);
         });
 
         if (!navigator.geolocation) {
@@ -512,7 +345,7 @@ export default function Mechanics() {
             mapRef.current = null;
             userMarker.current = null;
             current.clear();
-            destroyMap(map);
+            map.remove();
         };
     }, [setUserMarker]);
 
@@ -531,12 +364,9 @@ export default function Mechanics() {
     const visible = useMemo(() => {
         const list = garages.filter(g =>
             (category === "all" || g.services.some(s => s.category === category)) &&
-            (!openOnly || g.live.open) &&
-            (mode === "all" || (mode === "doorstep" ? g.comesToYou : g.visitable)) &&
-            // Profiles without vehicle types (older ones) work on everything.
-            (vehicleType === "all" || !g.vehicleTypes || !g.vehicleTypes.length || g.vehicleTypes.includes(vehicleType)));
+            (!openOnly || g.live.open));
         return list.slice().sort((a, b) => (sort === "rating" ? (b.rating || 0) - (a.rating || 0) : a.distance - b.distance));
-    }, [garages, category, openOnly, mode, vehicleType, sort]);
+    }, [garages, category, openOnly, sort]);
 
     // Markers for the filtered list
     useEffect(() => {
@@ -563,10 +393,6 @@ export default function Mechanics() {
         setTimeout(() => detailsRef.current && detailsRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     }, [garages]);
     selectRef.current = selectGarage;
-    openDetailsRef.current = id => {
-        const g = garages.find(item => item.id === id);
-        if (g) setDetails(g);
-    };
 
     const searchLocation = async () => {
         const q = search.trim();
@@ -701,17 +527,6 @@ export default function Mechanics() {
                         </div>
                         <div className="an-list-filters">
                             <label><input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)} /> Open now</label>
-                            <select value={mode} onChange={e => setMode(e.target.value)} aria-label="Workshop or doorstep">
-                                <option value="all">Garages + doorstep</option>
-                                <option value="workshop">I'll visit a garage</option>
-                                <option value="doorstep">Comes to me</option>
-                            </select>
-                            <select value={vehicleType} onChange={e => setVehicleType(e.target.value)} aria-label="Vehicle type">
-                                <option value="all">Any vehicle</option>
-                                <option value="car">Cars</option>
-                                <option value="bike">Bikes / scooters</option>
-                                <option value="commercial">Commercial</option>
-                            </select>
                             <select value={radius} onChange={e => setRadius(Number(e.target.value))} aria-label="Search radius">
                                 {[5, 10, 25, 50].map(km => <option key={km} value={km}>Within {km} km</option>)}
                             </select>
@@ -722,26 +537,14 @@ export default function Mechanics() {
                                 <div className="empty-list">
                                     <i className="fas fa-magnifying-glass" />
                                     {!center ? "Search a location or allow location access to see garages."
-                                        : garages.length ? (vehicleType !== "all" ? `No garages here work on ${{ car: "cars", bike: "bikes", commercial: "commercial vehicles" }[vehicleType]} with these filters.` : "No garages match these filters.")
-                                            : `No registered garages within ${radius} km yet.`}
-                                    {center && !garages.length && nearest && (
-                                        <div className="an-nearest">
-                                            <span>Nearest garage: <strong>{nearest.name}</strong>{nearest.city ? `, ${nearest.city}` : ""} · {nearest.distance.toLocaleString("en-IN")} km away</span>
-                                            <button type="button" className="action-btn primary" onClick={() => {
-                                                if (mapRef.current) mapRef.current.setView([nearest.lat, nearest.lng], 13);
-                                                setUserMarker(nearest.lat, nearest.lng, nearest.city || nearest.name);
-                                                setCenter({ lat: nearest.lat, lng: nearest.lng, name: nearest.city || nearest.name });
-                                            }}>
-                                                <i className="fas fa-location-arrow" /> Show garages there
-                                            </button>
-                                        </div>
-                                    )}
+                                        : garages.length ? "No garages match these filters."
+                                            : `No registered garages within ${radius} km yet. Try a bigger radius or another city.`}
                                 </div>
                             ) : visible.map(g => (
                                 <div key={g.id} className={`mechanic-card ${selectedId === g.id ? "selected" : ""}`} role="button" tabIndex={0}
                                     onClick={() => selectGarage(g.id, true)} onKeyDown={e => e.key === "Enter" && selectGarage(g.id, true)}>
                                     <div className="mechanic-top">
-                                        <div className="mechanic-list-avatar"><i className={`fas ${g.offersWorkshop ? "fa-screwdriver-wrench" : "fa-user-gear"}`} /></div>
+                                        <div className="mechanic-list-avatar"><i className="fas fa-screwdriver-wrench" /></div>
                                         <div className="mechanic-main">
                                             <strong>{g.name}</strong>
                                             <span>{g.address}</span>
@@ -756,13 +559,9 @@ export default function Mechanics() {
                                         <span className="distance">{g.distance.toFixed(1)} km away</span>
                                         <span className={`open-status ${g.live.open ? "" : "is-closed"}`}>{g.live.label}</span>
                                     </div>
-                                    <div className="an-provider-tags">
-                                        {providerTags(g).map(t => <span className={`an-ptag ${t.key}`} key={t.key}><i className={`fas ${t.icon}`} /> {t.text}</span>)}
-                                        {g.vehicleTypes && g.vehicleTypes.length > 0 && <span className="an-ptag veh"><i className={`fas ${g.vehicleTypes.length === 1 && g.vehicleTypes[0] === "bike" ? "fa-motorcycle" : "fa-car"}`} /> {g.vehicleTypes.map(v => ({ car: "Cars", bike: "Bikes", commercial: "Commercial" }[v])).join(" · ")}</span>}
-                                    </div>
                                     <div className="service-tags">
                                         {g.serviceTags.slice(0, 4).map(s => <span className="service-tag" key={s}>{s}</span>)}
-                                        {g.live.open && <span className="service-tag an-free-tag">{g.offersWorkshop ? `${g.freeNow} of ${g.capacity} bays free` : g.freeNow ? "Available now" : "Busy right now"}</span>}
+                                        {g.live.open && <span className="service-tag an-free-tag">{g.freeNow} of {g.capacity} bays free</span>}
                                     </div>
                                 </div>
                             ))}
@@ -813,8 +612,6 @@ export default function Mechanics() {
                     )}
                 </section>
 
-                <MyBookingsPanel />
-
                 <div className="api-note">
                     <i className="fas fa-circle-info" />
                     <span>
@@ -825,7 +622,7 @@ export default function Mechanics() {
             </main>
 
             {details && <GarageDetails garage={details} onClose={() => setDetails(null)} onBook={serviceId => openBooking(details, serviceId)} />}
-            {booking && <BookingModal garage={booking.garage} initialServiceId={booking.serviceId} vehicles={vehicles} origin={center} onClose={() => setBooking(null)} />}
+            {booking && <BookingModal garage={booking.garage} initialServiceId={booking.serviceId} vehicles={vehicles} onClose={() => setBooking(null)} />}
         </>
     );
 }

@@ -4,7 +4,7 @@ import usePageStyles from "../hooks/usePageStyles";
 import remindersCss from "../styles/pages/reminders.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
-import { NotificationBell, ProfileShortcut } from "../components/TopbarActions";
+import { NotificationBell, ProfileShortcut, TopSearch } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
@@ -312,6 +312,7 @@ export default function Reminders() {
                         <p>Never miss a service, renewal or important vehicle maintenance task.</p>
                     </div>
                     <div className="top-right">
+                        <TopSearch value={query} onChange={setQuery} />
                         <NotificationBell />
                         <ProfileShortcut />
                     </div>

@@ -18,6 +18,10 @@ const env = {
     maxFileBytes: (Number(process.env.MAX_FILE_MB) || 10) * 1024 * 1024,
     maxStorageBytes: (Number(process.env.MAX_STORAGE_MB) || 100) * 1024 * 1024,
 
+    // Google sign-in (OAuth Client ID from Google Cloud Console)
+    googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+    googleTokenInfoUrl: process.env.GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo",
+
     // Email (Gmail + App Password). If not set, emails are printed in the server console.
     gmailUser: process.env.GMAIL_USER || "",
     gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, ""),
@@ -25,10 +29,6 @@ const env = {
 
     // Skip the DNS (MX) lookup for email domains - only for offline development/tests.
     skipEmailDnsCheck: process.env.SKIP_EMAIL_DNS_CHECK === "true",
-
-    // AI assistant (optional). Without a key the built-in assistant answers.
-    geminiApiKey: (process.env.GEMINI_API_KEY || "").trim(),
-    aiHourlyLimit: Number(process.env.AI_HOURLY_LIMIT) || 30,
 
     // Booking rules
     requestTimeoutMinutes: Number(process.env.REQUEST_TIMEOUT_MINUTES) || 15,

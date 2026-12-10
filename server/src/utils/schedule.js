@@ -8,7 +8,7 @@ const env = require("../config/env");
 
 const OFFSET = env.businessUtcOffsetMinutes; // minutes east of UTC (IST = 330)
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const ACTIVE_JOB_STATUSES = ["Accepted", "OnTheWay", "InProgress"];
+const ACTIVE_JOB_STATUSES = ["Accepted", "InProgress"];
 
 const toMinutes = hhmm => {
     if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
@@ -39,14 +39,8 @@ function weekday(date) {
     return new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
 }
 
-function holidayOn(garage, date) {
-    return (garage.holidays || []).find(h => h.date === date) || null;
-}
-
 function hoursFor(garage, date) {
     const day = weekday(date);
-    const holiday = holidayOn(garage, date);
-    if (holiday) return { day, open: false, holiday: holiday.reason || "Day off" };
     return (garage.workingHours || []).find(h => h.day === day) || { day, open: false };
 }
 
@@ -63,17 +57,6 @@ function withinHours(garage, date, startMins, durationMins = 0) {
     const be = toMinutes(h.breakEnd);
     if (bs !== null && be !== null && be > bs && startMins < be && end > bs) return false; // overlaps break
     return true;
-}
-
-// A "busy" block the mechanic set that overlaps [start, start+duration) on that date, or null.
-function blockedAt(garage, date, startMins, durationMins = 0) {
-    const end = startMins + Math.max(durationMins, 1);
-    return (garage.blockedSlots || []).find(b => {
-        if (b.date !== date) return false;
-        const bs = toMinutes(b.start);
-        const be = toMinutes(b.end);
-        return bs !== null && be !== null && startMins < be && end > bs;
-    }) || null;
 }
 
 // Closed by the owner at that moment?
@@ -96,11 +79,11 @@ function liveStatus(garage, now = new Date()) {
     const availability = effectiveAvailability(garage, now);
     const { date, minutes } = localNow(now);
     const today = hoursFor(garage, date);
-    const todayHours = today.open ? `${today.start}–${today.end}` : today.holiday ? `Day off: ${today.holiday}` : "Closed today";
+    const todayHours = today.open ? `${today.start}–${today.end}` : "Closed today";
 
     if (availability === "permanently_closed") return { state: "permanently_closed", open: false, label: "Permanently closed", todayHours };
     if (availability === "temporarily_closed") {
-        return { state: "temporarily_closed", open: false, label: garage.closedUntil ? "Temporarily closed" : "Offline (not taking bookings)", closedUntil: garage.closedUntil, todayHours };
+        return { state: "temporarily_closed", open: false, label: garage.closedUntil ? "Temporarily closed" : "Temporarily closed", closedUntil: garage.closedUntil, todayHours };
     }
     const openNow = withinHours(garage, date, minutes, 1);
     return { state: openNow ? "open" : "closed_now", open: openNow, label: openNow ? "Open now" : "Closed now", todayHours };
@@ -132,8 +115,6 @@ function checkSlot(garage, bookings, date, timeStr, durationMins, { excludeId, n
     if (at <= now) return { ok: false, reason: "That time has already passed." };
     if (closedByOwner(garage, at)) return { ok: false, reason: "The garage is closed at that time." };
     if (!withinHours(garage, date, start, durationMins)) return { ok: false, reason: "That's outside the garage's working hours." };
-    const block = blockedAt(garage, date, start, durationMins);
-    if (block) return { ok: false, reason: `The mechanic is busy from ${block.start} to ${block.end}.`, blocked: true };
     const used = overlapping(bookings, date, start, durationMins, excludeId);
     const free = garage.capacity - used;
     if (free <= 0) return { ok: false, reason: "The garage is fully booked at that time.", free: 0 };
@@ -178,7 +159,7 @@ function daySlots(garage, bookings, date, durationMins, now = new Date()) {
     for (let m = Math.ceil(open / 30) * 30; m + durationMins <= close; m += 30) {
         const t = fromMinutes(m);
         const result = checkSlot(garage, bookings, date, t, durationMins, { now });
-        slots.push({ time: t, available: result.ok, free: result.ok ? result.free : 0, reason: result.ok ? undefined : result.reason, blocked: result.blocked || undefined });
+        slots.push({ time: t, available: result.ok, free: result.ok ? result.free : 0, reason: result.ok ? undefined : result.reason });
     }
     return slots;
 }
@@ -206,8 +187,6 @@ module.exports = {
     toDate,
     localNow,
     hoursFor,
-    holidayOn,
-    blockedAt,
     withinHours,
     closedByOwner,
     effectiveAvailability,

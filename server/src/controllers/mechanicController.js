@@ -27,7 +27,7 @@ function freeNow(garage, jobs) {
     const { date, minutes } = schedule.localNow();
     const busy = jobs.filter(b => {
         if (String(b.garage) !== String(garage._id)) return false;
-        if (b.status === "InProgress" || b.status === "OnTheWay") return true;
+        if (b.status === "InProgress") return true;
         if ((b.confirmedDate || b.date) !== date) return false;
         const start = schedule.toMinutes(b.confirmedTime || b.time);
         return start <= minutes && minutes < start + (b.durationMins || 60);
@@ -38,10 +38,6 @@ function freeNow(garage, jobs) {
 // What customers are allowed to see about a garage.
 function publicGarage(garage, extra = {}) {
     const g = garage.toJSON();
-    // An individual mechanic's base is often their home, so customers only see the area
-    // and a pin rounded to roughly 1 km.
-    const mobileOnly = !g.offersWorkshop && g.offersDoorstep;
-    const round = v => Math.round(v * 100) / 100;
     return {
         id: g.id,
         name: g.garageName,
@@ -49,18 +45,10 @@ function publicGarage(garage, extra = {}) {
         ownerName: g.ownerName,
         phone: g.phone,
         description: g.description,
-        address: mobileOnly ? (g.city ? `Based in ${g.city}` : "Comes to your location") : g.address,
+        address: g.address,
         city: g.city,
-        lat: mobileOnly ? round(g.lat) : g.lat,
-        lng: mobileOnly ? round(g.lng) : g.lng,
-        providerType: g.providerType,
-        offersWorkshop: g.offersWorkshop,
-        offersDoorstep: g.offersDoorstep,
-        serviceRadiusKm: g.serviceRadiusKm,
-        doorstepFee: g.doorstepFee,
-        experienceYears: g.experienceYears,
-        vehicleTypes: g.vehicleTypes,
-        holidays: (g.holidays || []).filter(h => h.date >= schedule.localNow().date).slice(0, 10),
+        lat: g.lat,
+        lng: g.lng,
         photos: g.photos.map(p => ({ id: p.id, url: `/api/garages/${g.id}/photos/${p.id}` })),
         services: g.services.filter(s => s.active).map(s => ({ ...s, categoryLabel: CATEGORY_LABELS[s.category] || s.category })),
         serviceTags: [...new Set(g.services.filter(s => s.active).map(s => CATEGORY_LABELS[s.category] || s.category))],
@@ -75,64 +63,32 @@ function publicGarage(garage, extra = {}) {
     };
 }
 
-// GET /api/garages/nearby?lat&lng&radiusKm=10&category=tyres&openNow=1&mode=doorstep
-// A garage shows up if its workshop is within radiusKm, or if it offers doorstep service
-// and the customer is inside its service radius ("comes to you").
-/**
- * Approved garages near a point, as customers see them. Shared by Find Mechanics and the AI assistant.
- * @returns {Promise<{garages: object[], nearest: object|null}>}
- */
-async function findNearbyGarages({ userId, lat, lng, radiusKm = 10, mode, category, vehicleType, openNow }) {
-    const garages = await Garage.find({
-        approvalStatus: "approved",
-        availability: { $ne: "permanently_closed" },
-        ...schedule.boundingBox(lat, lng, Math.max(radiusKm, 50))
-    });
-    const jobs = await Booking.find({ garage: { $in: garages.map(g => g._id) }, status: { $in: schedule.ACTIVE_JOB_STATUSES } });
-    const favIds = new Set((await FavoriteMechanic.find({ user: userId })).map(f => f.mechanicId));
-
-    let list = garages
-        .map(g => {
-            const distance = Number(schedule.distanceKm(lat, lng, g.lat, g.lng).toFixed(2));
-            const visitable = g.offersWorkshop && distance <= radiusKm;
-            const comesToYou = g.offersDoorstep && distance <= g.serviceRadiusKm;
-            return publicGarage(g, { distance, visitable, comesToYou, freeNow: freeNow(g, jobs), favorite: favIds.has(String(g._id)) });
-        })
-        .filter(g => g.visitable || g.comesToYou);
-
-    if (mode === "doorstep") list = list.filter(g => g.comesToYou);
-    if (mode === "workshop") list = list.filter(g => g.visitable);
-    if (["car", "bike", "commercial"].includes(vehicleType)) {
-        // Older profiles without vehicle types are treated as working on everything.
-        list = list.filter(g => !g.vehicleTypes || !g.vehicleTypes.length || g.vehicleTypes.includes(vehicleType));
-    }
-    if (category && category !== "all") list = list.filter(g => g.services.some(s => s.category === category));
-    if (openNow) list = list.filter(g => g.live.open);
-    list.sort((a, b) => a.distance - b.distance);
-
-    // Nothing close by? Say where the nearest garage is so the user isn't left with an empty map.
-    let nearest = null;
-    if (!list.length) {
-        const all = await Garage.find({ approvalStatus: "approved", availability: { $ne: "permanently_closed" } }).select("garageName city address lat lng").limit(500);
-        const closest = all
-            .map(g => ({ id: g.id, name: g.garageName, city: g.city, address: g.address, lat: g.lat, lng: g.lng, distance: Number(schedule.distanceKm(lat, lng, g.lat, g.lng).toFixed(1)) }))
-            .sort((x, y) => x.distance - y.distance)[0];
-        nearest = closest || null;
-    }
-    return { garages: list, nearest };
-}
-
-// GET /api/garages/nearby?lat&lng&radiusKm=10&category=tyres&openNow=1&mode=doorstep&vehicleType=bike
-// A garage shows up if its workshop is within radiusKm, or if it offers doorstep service
-// and the customer is inside its service radius ("comes to you").
+// GET /api/garages/nearby?lat&lng&radiusKm=10&category=tyres&openNow=1
 exports.nearby = asyncHandler(async (req, res) => {
     const { lat, lng } = readCoords(req.query);
     const radiusKm = Math.min(Math.max(Number(req.query.radiusKm) || 10, 1), 50);
-    const { garages, nearest } = await findNearbyGarages({
-        userId: req.user._id, lat, lng, radiusKm,
-        mode: req.query.mode, category: req.query.category, vehicleType: req.query.vehicleType, openNow: req.query.openNow === "1"
+
+    const garages = await Garage.find({
+        approvalStatus: "approved",
+        availability: { $ne: "permanently_closed" },
+        ...schedule.boundingBox(lat, lng, radiusKm)
     });
-    res.json({ garages, radiusKm, categories: CATEGORY_LABELS, nearest });
+    const jobs = await Booking.find({ garage: { $in: garages.map(g => g._id) }, status: { $in: schedule.ACTIVE_JOB_STATUSES } });
+    const favIds = new Set((await FavoriteMechanic.find({ user: req.user._id })).map(f => f.mechanicId));
+
+    let list = garages
+        .map(g => publicGarage(g, {
+            distance: Number(schedule.distanceKm(lat, lng, g.lat, g.lng).toFixed(2)),
+            freeNow: freeNow(g, jobs),
+            favorite: favIds.has(String(g._id))
+        }))
+        .filter(g => g.distance <= radiusKm);
+
+    if (req.query.category && req.query.category !== "all") list = list.filter(g => g.services.some(s => s.category === req.query.category));
+    if (req.query.openNow === "1") list = list.filter(g => g.live.open);
+    list.sort((a, b) => a.distance - b.distance);
+
+    res.json({ garages: list, radiusKm, categories: CATEGORY_LABELS });
 });
 
 async function approvedGarage(id) {
@@ -145,7 +101,7 @@ async function approvedGarage(id) {
 exports.details = asyncHandler(async (req, res) => {
     const garage = await approvedGarage(req.params.id);
     const jobs = await Booking.find({ garage: garage._id, status: { $in: schedule.ACTIVE_JOB_STATUSES } });
-    const reviews = await Booking.find({ garage: garage._id, status: "Completed", rating: { $ne: null }, "review.hidden": { $ne: true } })
+    const reviews = await Booking.find({ garage: garage._id, status: "Completed", rating: { $ne: null } })
         .sort({ "review.createdAt": -1 }).limit(20);
     const fav = await FavoriteMechanic.exists({ user: req.user._id, mechanicId: String(garage._id) });
     res.json({
@@ -186,7 +142,6 @@ exports.availability = asyncHandler(async (req, res) => {
         date,
         open: hours.open && !schedule.closedByOwner(garage, schedule.toDate(date, hours.end || "23:59")),
         hours,
-        holiday: hours.holiday || null,
         durationMins: duration,
         slots: schedule.daySlots(garage, jobs, date, duration)
     });
@@ -276,7 +231,4 @@ exports.reverseGeocode = asyncHandler(async (req, res) => {
     });
 });
 
-exports.CATEGORY_LABELS = CATEGORY_LABELS;
-
-exports.findNearbyGarages = findNearbyGarages;
 exports.CATEGORY_LABELS = CATEGORY_LABELS;

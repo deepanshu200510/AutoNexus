@@ -6,7 +6,7 @@ const PAGE_CSS = [authCss, loginCss];
 
 /**
  * The split-screen layout of the Sign-in page, reused by the smaller auth
- * screens (currently the "complete your profile" page).
+ * screens (verify email, forgot/reset password, complete profile).
  */
 export default function AuthShell({ eyebrow, title, subtitle, visualTitle = "Your vehicle, under control.", visualText, children }) {
     usePageStyles(PAGE_CSS, { bodyClass: "login-page" });

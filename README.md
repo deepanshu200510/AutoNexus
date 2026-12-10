@@ -1,258 +1,137 @@
-# AutoNexus 🚗
+# AutoNexus v3: React + Node + Express + MongoDB + Multer
 
-**A full-stack vehicle assistance platform that connects drivers with nearby garages and doorstep mechanics.** Book a service in a free slot, raise an SOS when you break down, keep your vehicle documents and reminders in one place, and ask an AI assistant what that strange noise is.
+A vehicle-assistance platform with three kinds of accounts:
 
-Three kinds of users share one app: **drivers**, **garages / mechanics**, and **admins**.
+- **Drivers (customers)** manage vehicles, documents and reminders, book real garages, and raise SOS alerts.
+- **Garages (mechanics)** register, wait for approval, then manage requests, their schedule, services, hours, capacity and SOS calls.
+- **Admins** approve or reject garage registrations and manage users.
 
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js&logoColor=white)
-![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-47A248?logo=mongodb&logoColor=white)
-![Leaflet](https://img.shields.io/badge/Maps-Leaflet_+_OSM-199900?logo=leaflet&logoColor=white)
-![Gemini](https://img.shields.io/badge/AI-Google_Gemini-8E75B2?logo=googlegemini&logoColor=white)
-![JWT](https://img.shields.io/badge/Auth-JWT-000000?logo=jsonwebtokens&logoColor=white)
-
-![AutoNexus landing page](docs/screenshots/landing.png)
-
----
-
-## 📸 Screenshots
-
-### For drivers
-
-| Dashboard | Find Mechanics |
-|---|---|
-| ![Customer dashboard](docs/screenshots/customer-dashboard.png) | ![Find mechanics on a map](docs/screenshots/find-mechanics.png) |
-| **AI Assistant** | **Emergency SOS** |
-| ![AI assistant](docs/screenshots/ai-assistant.png) | ![Emergency SOS](docs/screenshots/emergency-sos.png) |
-| **My Vehicles** | **My Bookings** |
-| ![My vehicles](docs/screenshots/my-vehicles.png) | ![My bookings](docs/screenshots/my-bookings.png) |
-| **Reminders** | **Sign in** |
-| ![Reminders](docs/screenshots/reminders.png) | ![Login](docs/screenshots/login.png) |
-
-### For garages & mechanics
-
-| Overview | Jobs map |
-|---|---|
-| ![Mechanic overview](docs/screenshots/mechanic-overview.png) | ![Jobs map](docs/screenshots/mechanic-jobs-map.png) |
-| **Calendar** | **Hours & status** |
-| ![Mechanic calendar](docs/screenshots/mechanic-calendar.png) | ![Hours and status](docs/screenshots/mechanic-hours.png) |
-
----
-
-## ✨ Features
-
-### 🧑 Drivers
-- **Find real garages nearby** on a live map, filtered by service, vehicle type, distance and "open now".
-- **Book in a free slot.** Pick an exact time or a flexible ±15–60 min window. Choose *Visit the garage* or *Come to me* (doorstep service).
-- **Track every booking**: accept a new time the garage proposes, cancel, review, view a printable receipt, or *Book again* in one click.
-- **Emergency SOS** alerts every approved garage within 15 km. The first one to accept is assigned, and you see their name and phone.
-- **My Vehicles**: multiple vehicles, service history, insurance dates and a health score.
-- **Documents & Reminders**: upload RC, insurance and PUC with expiry tracking, and set service or renewal reminders with browser notifications.
-- **AI Assistant** powered by Google Gemini, with a built-in fallback that understands Hinglish ("gaadi start nahi ho rahi").
-
-### 🔧 Garages & mechanics
-- Register as a **garage**, a **doorstep mechanic**, or both. Set up services, hours and days off while the application is reviewed.
-- Handle requests with a **15-minute response window**: accept, reject, or propose another time.
-- **Schedule, month calendar and jobs map**, with the customer's location and a Google Maps directions link for doorstep jobs.
-- **Capacity control**: set how many vehicles you take at once, and overlapping bookings beyond that are blocked automatically.
-- **Online/offline toggle, busy hours, days off, temporary or permanent closure.**
-- Earnings, customer history and replies to reviews.
-
-### 🛡️ Admins
-- Live control centre with charts, an activity feed and a map of every provider.
-- Approve, reject, suspend or reactivate garages after checking their uploaded proof documents.
-- Monitor all bookings and SOS calls, moderate reviews, block users, read the contact inbox, send announcements, and export to CSV.
-
----
-
-## 🏗️ Architecture
-
-```mermaid
-flowchart LR
-    subgraph Client["React + Vite (SPA)"]
-        UI[Pages: Driver · Mechanic · Admin]
-        API[api/client.js<br/>fetch + JWT]
-    end
-
-    subgraph Server["Node.js + Express API"]
-        MW[Middleware<br/>auth · requireRole · rate limit · Multer]
-        CTRL[Controllers]
-        UTIL[Utils<br/>schedule · bookingFlow · notify · assistant]
-        JOBS[Background job<br/>expire stale requests every 60s]
-    end
-
-    DB[(MongoDB<br/>Mongoose)]
-    FS[(Local uploads<br/>per-user folders)]
-    GEM[Google Gemini API]
-    OSM[OpenStreetMap<br/>Nominatim + tiles]
-    MAIL[Gmail SMTP<br/>Nodemailer]
-
-    UI --> API -->|REST /api| MW --> CTRL --> UTIL
-    CTRL --> DB
-    JOBS --> DB
-    MW --> FS
-    UTIL --> GEM
-    CTRL --> OSM
-    UTIL --> MAIL
+```
+AutoNexus/
+├── client/                    React app (Vite)
+│   └── src/
+│       ├── pages/             customer pages (Dashboard, Mechanics, Profile, Sos, ...)
+│       │   ├── mechanic/      garage portal (Overview, Requests, Schedule, SOS, Services,
+│       │   │                  Hours & status, Customers, Reviews, Garage profile)
+│       │   └── admin/         admin panel (Overview, Applications, Garages, Users)
+│       ├── components/        Sidebar, PortalLayout, Modal, GoogleButton, OtpInput, ...
+│       ├── context/           Auth (JWT + roles), Theme, Toasts, Confirm dialogs, Notifications
+│       └── styles/            original page CSS + portal.css + shared.css + theme.css
+└── server/                    Express API
+    ├── scripts/               createAdmin.js, seedDemo.js
+    └── src/
+        ├── models/            User, Garage, Booking, SosEvent, AuthToken, Notification, ...
+        ├── controllers/       auth, garage (mechanic side), mechanic (customer side),
+        │                      booking, sos, admin, public, ...
+        ├── routes/index.js    every endpoint, grouped by role
+        ├── middleware/        auth + requireRole, Multer uploads, errors, rate limits
+        └── utils/             schedule (hours/slots/capacity), mailer, emailCheck,
+                               google, notify, jobs (expiry sweep), health, assistant
 ```
 
-**Request flow:** every request passes `requireAuth` (verifies the JWT and checks the account isn't blocked) and then `requireRole("customer" | "mechanic" | "admin")`, so a customer gets a `403` even if they guess an admin URL. Errors from every handler end up in one central error handler that returns clean JSON.
+## 1. What you need
 
----
-
-## 🧰 Tech stack
-
-| Layer | Tools |
-|---|---|
-| Frontend | React 18, React Router 6, Vite 5, Leaflet, Font Awesome |
-| Backend | Node.js 18+, Express 4, Mongoose 8 |
-| Database | MongoDB (local or Atlas) |
-| Auth & security | JWT, bcrypt, role-based access, token revocation, rate limiting |
-| Files | Multer (MIME **and** extension checks, served only through authenticated routes) |
-| AI | Google Gemini (Flash models with automatic fallback) + built-in rule-based assistant |
-| Maps & geocoding | OpenStreetMap tiles, Nominatim (proxied through the server) |
-| Email | Nodemailer + Gmail app password (optional) |
-
----
-
-## 🚀 Getting started
-
-### Prerequisites
 - **Node.js 18.17+** (`node -v`)
-- **MongoDB**: a local Community Server or a free MongoDB Atlas cluster
+- **MongoDB**: local Community Server on `mongodb://127.0.0.1:27017`, or a free **MongoDB Atlas** cluster
 
-### 1. Install
+## 2. Setup (one time)
+
 ```bash
-git clone https://github.com/deepanshu200510/AutoNexus.git
 cd AutoNexus
 npm run install:all                 # installs root, server and client packages
 cp server/.env.example server/.env  # Windows: copy server\.env.example server\.env
 ```
 
-Open `server/.env` and set **`MONGODB_URI`** and **`JWT_SECRET`**. Everything else is optional:
+Open `server/.env` and set at least `MONGODB_URI` and `JWT_SECRET`. Everything else is optional:
 
-| Variable | What it's for |
+| Setting | What happens if you leave it empty |
 |---|---|
-| `GEMINI_API_KEY` | AI assistant. Get a free key at [aistudio.google.com](https://aistudio.google.com). Without it, the built-in assistant answers. |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Booking and SOS emails. Without them, emails are printed in the server console. |
-| `REQUEST_TIMEOUT_MINUTES` | How long a garage has to answer a request (default 15). |
-| `SOS_RADIUS_KM` | How far an SOS alert reaches (default 15). |
+| `GOOGLE_CLIENT_ID` | The "Continue with Google" button is hidden. |
+| `GMAIL_USER` + `GMAIL_APP_PASSWORD` | Verification codes and reset links are **printed in the server console** instead of emailed, so you can still test everything. |
 
-### 2. Create an admin and demo data
+### Google sign-in
+1. Go to <https://console.cloud.google.com> → create a project.
+2. **APIs & Services → OAuth consent screen**: choose External and fill in the app name and your email.
+3. **Credentials → Create credentials → OAuth client ID → Web application.**
+4. Under *Authorised JavaScript origins* add `http://localhost:5173` (plus your real domain later).
+5. Copy the Client ID into `GOOGLE_CLIENT_ID`.
+
+### Real emails with Gmail
+1. Turn on **2-Step Verification** on the Gmail account.
+2. Open <https://myaccount.google.com/apppasswords> and create an app password.
+3. Put the address in `GMAIL_USER` and the 16-letter password in `GMAIL_APP_PASSWORD`.
+
+### Create the admin account
 ```bash
 npm run create-admin -- admin@yourmail.com "StrongPass123" "Your Name"
-npm run seed:demo                      # 8 demo garages around Chandigarh
+```
+
+### (Optional) Demo garages
+```bash
+npm run seed:demo                      # 6 approved garages around Chandigarh
 npm run seed:demo -- 28.6139 77.2090   # ...or around any lat/lng (here: Delhi)
 ```
-Demo garages sign in as `demo.garage1@autonexus.app` … `demo.garage8@autonexus.app` with password `Demo@1234`.
+They sign in as `demo.garage1@autonexus.app` … `demo.garage6@autonexus.app` with password `Demo@1234`.
 
-### 3. Run
+## 3. Run it
+
 ```bash
 npm run dev
 ```
-- App: http://localhost:5173
-- API health check: http://localhost:5000/api/health
+- App: <http://localhost:5173>
+- API health check: <http://localhost:5000/api/health>
 
-**Production / single server:** `npm run build`, then `npm start`. Express serves both the API and the built React app on port 5000.
+**Production / single server:** `npm run build`, then `npm start`. Express serves the API and the built React app on port 5000. Restart the server after every build.
 
----
+## 4. How it works
 
-## 🔍 How it works
+### Accounts and security
+- Passwords are hashed with **bcrypt**. Logins return a **JWT** carrying the role (`customer`, `mechanic`, `admin`); `requireRole` guards every route group.
+- **Signup email check:** format, common typos ("gmial.com" → did you mean gmail.com?), a block-list of throwaway domains, and a live **DNS MX lookup** to confirm the domain can receive mail. A **6-digit code** is then emailed. The account only works once the code is entered, and unverified accounts are deleted automatically after 24 h.
+- **Google sign-in** checks Google's ID token on the server (audience, issuer, expiry, email verified). An existing email account is linked rather than duplicated.
+- **Forgot password:** emails a one-time link (valid 15 min, stored hashed). Resetting a password or blocking a user signs them out everywhere (token version bump).
+- Codes expire after 10 min, allow 5 attempts, and can be resent after 60 s. Auth routes are rate-limited.
 
-### Booking lifecycle
+### Garage onboarding
+1. Sign up and choose **"I own a garage"** (or use *Register your garage* on the home page).
+2. Fill in the garage form: location pin on the map, services with prices and durations, weekly hours, capacity, and photos and documents (uploaded with **Multer**).
+3. The admin reviews it under **Admin → Applications** and approves it, or rejects it with a reason (the owner can fix and resubmit).
+4. Once approved, the garage appears on the customer map and the full portal unlocks. Admins can also suspend and reactivate garages.
+
+### Booking flow
 ```
-Requested ──garage accepts──> Accepted ──(doorstep) on the way──> OnTheWay ──start──> InProgress ──complete──> Completed ──> review
+Requested ──garage accepts──> Accepted ──start──> InProgress ──complete──> Completed ──> customer review
     │  └──garage proposes another time──> TimeProposed ──customer accepts──> Accepted
-    ├──garage rejects──────────> Rejected
-    ├──no answer in 15 min─────> Expired
-    └──cancel (before work starts)──> Cancelled
+    ├──garage rejects──> Rejected
+    ├──no answer in 15 min──> Expired
+    └──cancel (either side, before work starts)──> Cancelled
 ```
-- Free slots are computed on the server from working hours, breaks, days off, busy hours and the garage's **capacity**.
-- Each vehicle can have only **one active booking** at a time.
-- Bookings store a snapshot of the garage name, price and vehicle, plus a **timeline** of every status change, so history stays readable even if a garage edits its profile later.
-- Only customers with a **completed** booking can review, so ratings are real. Admin-hidden reviews are left out of the average.
+- The customer picks a free **slot** (the server computes them from hours, break, closures and **capacity**) and a timing preference:
+  - **Exact time**, or
+  - **Flexible ± 15–60 min** (slider). The garage then picks an exact start time inside that window.
+- Overlapping jobs beyond the garage's capacity are refused. Each vehicle can have only one active booking.
+- **Temporary closure** (with a reopen date) auto-rejects requests in that period and reopens by itself. **Permanent closure** removes the garage from the map.
+- Only customers with a **completed** booking can rate a garage, so ratings are real. Garages can reply to reviews.
 
-### Emergency SOS
-A new SOS alerts every approved garage within `SOS_RADIUS_KM` that accepts SOS calls. The **first garage to accept is assigned** through an atomic database update, so two garages can't both claim it.
+### SOS
+A new SOS alerts every approved garage within `SOS_RADIUS_KM` that accepts SOS calls. The **first garage to accept** is assigned (atomic update), and the customer sees its name and phone. The customer can mark the SOS resolved or cancel it.
 
-### AI assistant
-```
-message → server builds context (your vehicles, health, bookings, reminders, documents)
-        → Gemini key set and under the hourly limit?  → ask Gemini (≈15 s budget across models)
-               ✓ reply tagged "Gemini AI"
-               ✗ slow / quota / error → built-in assistant, tagged "Quick answer"
-        → action buttons: nearby garages with Book, confirm a reminder, open a page, SOS
-```
-Gemini returns JSON (`reply` + `intent`), and the **server** carries out the intent through its own APIs. The AI never touches the database directly, and reminders are only saved after the user taps **Confirm**.
+### Notifications
+Every status change creates an in-app notification (bell icon, with a link to the right page). Important ones are also emailed when the user has email updates switched on.
 
-### Security highlights
-- Passwords hashed with **bcrypt**; JWTs carry the user's role and a **token version**, so blocking a user or changing a password signs them out everywhere.
-- **Mass-assignment protection**: controllers only copy allow-listed fields from the request body.
-- Uploads are checked by MIME type **and** extension, stored in per-user folders, guarded against path traversal, and **never served as public static files**.
-- Auth, email-check and contact-form routes are **rate limited**. The server refuses to start in production without `JWT_SECRET`.
+## 5. API overview (all under `/api`)
 
----
-
-## 📁 Project structure
-
-```
-AutoNexus/
-├── client/                 React app (Vite)
-│   └── src/
-│       ├── pages/          driver pages · mechanic/ portal · admin/ panel
-│       ├── components/     layouts, maps, modals, forms
-│       ├── context/        auth, theme, toasts, confirm dialogs, notifications
-│       ├── hooks/          useApiData, useReminderAlerts, ...
-│       ├── api/client.js   fetch wrapper (JWT, errors, uploads)
-│       └── styles/
-└── server/                 Express API
-    ├── scripts/            createAdmin, seedDemo, testGemini
-    └── src/
-        ├── routes/         every endpoint, grouped by role
-        ├── middleware/     auth + roles, Multer, rate limit, errors
-        ├── controllers/    auth, bookings, garages, SOS, admin, assistant, ...
-        ├── models/         User, Garage, Booking, SosEvent, Vehicle, ...
-        └── utils/          scheduling, booking flow, notifications, AI, mailer
-```
-
----
-
-## 📡 API overview
-
-All routes live under `/api`. **118 endpoints** in total, grouped by role.
-
-| Who | Main endpoints |
+| Who | Endpoints |
 |---|---|
-| Public | `POST /auth/signup`, `POST /auth/login`, `POST /auth/check-email`, `GET /public/stats`, `POST /contact-messages` |
-| Any signed-in user | `GET/PUT /auth/me`, password, email & avatar, `GET /notifications`, `GET /geocode` |
-| Driver | `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby`, `GET /garages/:id/availability`, `/bookings` (+ time, proposal, cancel, review), `/sos`, `/contacts`, `/assistant/messages` |
-| Mechanic | `/mechanic/garage`, `/services`, `/hours`, `/holidays`, `/blocked`, `/availability`, `/bookings/:id/accept·reject·propose·onway·start·complete`, `/calendar`, `/customers`, `/reviews`, `/sos/:id/accept`, `/earnings` |
-| Admin | `/admin/stats`, `/admin/garages/:id/approve·reject·suspend`, `/admin/bookings`, `/admin/sos`, `/admin/reviews/:id/hide`, `/admin/users/:id/block`, `/admin/announce`, `/admin/messages` |
+| Public | `GET /health`, `GET /public/stats`, `GET /auth/config`, `POST /auth/check-email`, `/auth/signup`, `/auth/verify-email`, `/auth/resend-code`, `/auth/login`, `/auth/google`, `/auth/forgot-password`, `/auth/reset-password`, `POST /contact-messages` |
+| Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `POST /auth/me/email` + `/confirm`, `GET /notifications`, `PATCH /notifications/...` |
+| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
+| Mechanic | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability`, `GET /mechanic/dashboard`, `GET /mechanic/bookings?scope=`, `POST /mechanic/bookings/:id/accept·reject·propose·start·complete·cancel`, `GET /mechanic/customers`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
+| Admin | `GET /admin/stats`, `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/users?role&q`, `POST /admin/users/:id/block·unblock` |
 
-The full list is in [`server/src/routes/index.js`](server/src/routes/index.js).
-
----
-
-## 🧭 Known limitations & roadmap
-
-AutoNexus currently runs as a single-server app. Here's what's next:
-
-- [ ] **Concurrency:** wrap slot checks and booking saves in MongoDB transactions, so two simultaneous requests can't double-book a slot.
-- [ ] **Real-time updates:** replace polling with Socket.IO for SOS alerts and new booking requests.
-- [ ] **Service layer:** move business logic out of the larger controllers so it can be tested and reused.
-- [ ] **Tests:** Jest + Supertest for scheduling, the booking state machine and role guards.
-- [ ] **Scale-out:** Redis for rate limits, cloud storage (S3 / Cloudinary) for uploads, a job queue for background tasks.
-- [ ] **Geo queries:** a GeoJSON `2dsphere` index with `$near` for nearby-garage search.
-- [ ] **Deployment** with a live demo link.
-- [ ] Password reset, online payments and live mechanic tracking.
-
-See [CHANGES.md](CHANGES.md) for the full change log.
-
----
-
-## 📝 Notes
-- Maps and city search use **OpenStreetMap**, so they need internet access.
+## 6. Good to know
+- Map tiles and city search use **OpenStreetMap** (Leaflet + Nominatim), so they need internet access.
 - Garage hours are stored in India time (`BUSINESS_UTC_OFFSET_MINUTES=330`). Change it if you deploy elsewhere.
-- AI suggestions are general guidance. For serious vehicle problems, consult a qualified mechanic.
+- The AI assistant is rule-based. To use a real LLM, replace `generateReply()` in `server/src/utils/assistant.js`.
+
+See **CHANGES.md** for the full list of changes.

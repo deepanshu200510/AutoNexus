@@ -10,7 +10,7 @@ import { useConfirm } from "../context/ConfirmContext";
 import { StatusBadge } from "../components/PortalLayout";
 import { getActiveVehicle } from "../lib/format";
 import { getUserLocation } from "../lib/location";
-import { createMap, destroyMap, divIcon, L } from "../lib/map";
+import { createMap, divIcon, L } from "../lib/map";
 
 const SERVICE_CARDS = [
     ["Flat Tyre", "fa-circle-dot", "Flat Tyre", "Tyre change or repair"],
@@ -73,7 +73,7 @@ export default function Sos() {
             mapRef.current = null;
             marker.current = null;
             circle.current = null;
-            destroyMap(map);
+            map.remove();
         };
     }, []);
 

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { PortalHeader } from "../../components/PortalLayout";
 import useApiData from "../../hooks/useApiData";
 import { useConfirm } from "../../context/ConfirmContext";
@@ -8,29 +7,27 @@ import { Empty, Stars, useAction } from "./shared";
 
 export function Customers() {
     const { data, loading } = useApiData("/mechanic/customers");
-    const navigate = useNavigate();
     const [q, setQ] = useState("");
     const customers = ((data && data.customers) || []).filter(c => [c.name, c.phone, ...(c.vehicles || [])].join(" ").toLowerCase().includes(q.toLowerCase()));
 
     return (
         <>
-            <PortalHeader eyebrow="Your garage" title="Customers" subtitle="Everyone you've accepted or served. Click a customer to see their full history.">
+            <PortalHeader eyebrow="Your garage" title="Customers" subtitle="Everyone you've accepted or served.">
                 <input className="pt-input" type="search" placeholder="Search name, phone or vehicle" value={q} onChange={e => setQ(e.target.value)} aria-label="Search customers" />
             </PortalHeader>
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : customers.length ? (
                 <div className="pt-card pt-table-wrap">
                     <table className="pt-table">
-                        <thead><tr><th>Customer</th><th>Phone</th><th>Vehicles</th><th>Visits</th><th>Spent</th><th>Last visit</th><th /></tr></thead>
+                        <thead><tr><th>Customer</th><th>Phone</th><th>Vehicles</th><th>Visits</th><th>Spent</th><th>Last visit</th></tr></thead>
                         <tbody>
                             {customers.map(c => (
-                                <tr key={c.id} className="pt-row-link" tabIndex={0} onClick={() => navigate(`/mechanic/customers/${c.id}`)} onKeyDown={e => e.key === "Enter" && navigate(`/mechanic/customers/${c.id}`)}>
+                                <tr key={c.id}>
                                     <td><strong>{c.name}</strong></td>
-                                    <td>{c.phone ? <a href={`tel:${c.phone.replace(/\s+/g, "")}`} onClick={e => e.stopPropagation()}>{c.phone}</a> : "—"}</td>
+                                    <td>{c.phone ? <a href={`tel:${c.phone.replace(/\s+/g, "")}`}>{c.phone}</a> : "—"}</td>
                                     <td>{c.vehicles.join(", ") || "—"}</td>
                                     <td>{c.visits}</td>
                                     <td>{formatMoney(c.spent)}</td>
                                     <td>{c.lastVisit ? formatDate(c.lastVisit) : <span className="muted">Upcoming</span>}</td>
-                                    <td><i className="fas fa-chevron-right muted" /></td>
                                 </tr>
                             ))}
                         </tbody>

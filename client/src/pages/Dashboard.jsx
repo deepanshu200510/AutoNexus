@@ -5,7 +5,7 @@ import dashboardCss from "../styles/pages/dashboard.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
 import VehicleForm, { formToPayload, validateVehicle } from "../components/VehicleForm";
-import { NotificationIconButton, ProfileShortcut } from "../components/TopbarActions";
+import { NotificationIconButton, ThemeButton } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -13,9 +13,9 @@ import { useConfirm } from "../context/ConfirmContext";
 import { StatusBadge } from "../components/PortalLayout";
 import { daysRemaining, EMPTY_HEALTH, formatDate, formatTime, getActiveVehicle } from "../lib/format";
 import { getUserLocation } from "../lib/location";
-import { createMap, destroyMap, divIcon, escapeHTML, L } from "../lib/map";
+import { createMap, divIcon, escapeHTML, L } from "../lib/map";
 
-const ACTIVE_BOOKINGS = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"];
+const ACTIVE_BOOKINGS = ["Requested", "TimeProposed", "Accepted", "InProgress"];
 const FINISHED_BOOKINGS = ["Completed", "Rejected", "Expired", "Cancelled"];
 const EMPTY = { vehicles: [], documents: [], bookings: [], reminders: [], sosCount: 0 };
 
@@ -52,7 +52,7 @@ function DashboardMap({ onMechanicsCount }) {
         if (!map) return;
         setStatus("Finding garages...");
         try {
-            const { garages: mechanics, nearest } = await api("/garages/nearby", { query: { lat, lng, radiusKm: 15 } });
+            const { garages: mechanics } = await api("/garages/nearby", { query: { lat, lng, radiusKm: 15 } });
             if (!mapRef.current) return;
             layers.current.mechanics.forEach(marker => map.removeLayer(marker));
             layers.current.mechanics = mechanics.map(place => {
@@ -79,7 +79,7 @@ function DashboardMap({ onMechanicsCount }) {
 
             setStatus(`${mechanics.length} garage${mechanics.length === 1 ? "" : "s"}`);
             setCount(mechanics.length);
-            setSubtitle(mechanics.length ? "Verified garages within 15 km." : nearest ? `None within 15 km. Nearest: ${nearest.name}${nearest.city ? `, ${nearest.city}` : ""} (${Math.round(nearest.distance)} km).` : "No registered garages yet.");
+            setSubtitle(mechanics.length ? "Verified garages within 15 km." : "No registered garages within 15 km yet.");
             if (onMechanicsCount) onMechanicsCount(mechanics.length);
         } catch (err) {
             setStatus("Couldn't load garages");
@@ -117,7 +117,7 @@ function DashboardMap({ onMechanicsCount }) {
         return () => {
             mapRef.current = null;
             layers.current = { user: null, mechanics: [] };
-            destroyMap(map);
+            map.remove();
         };
     }, [loadMechanics]);
 
@@ -181,20 +181,16 @@ export default function Dashboard() {
     const activeList = db.bookings.filter(b => ACTIVE_BOOKINGS.includes(b.status));
     const activeBookings = activeList.length;
     const nextAppointment = activeList
-        .filter(b => b.confirmedDate && !["InProgress", "OnTheWay"].includes(b.status))
+        .filter(b => b.confirmedDate && b.status !== "InProgress")
         .sort((a, b) => `${a.confirmedDate} ${a.confirmedTime}`.localeCompare(`${b.confirmedDate} ${b.confirmedTime}`))[0];
-    const inProgress = activeList.find(b => b.status === "InProgress" || b.status === "OnTheWay");
+    const inProgress = activeList.find(b => b.status === "InProgress");
     const needsAnswer = activeList.find(b => b.status === "TimeProposed");
     const pendingReminders = db.reminders.filter(r => !r.completed);
     const upcoming = pendingReminders
         .slice()
         .sort((a, b) => String(a.date || "9999-12-31").localeCompare(String(b.date || "9999-12-31")))
         .slice(0, 5);
-    // Upcoming / active bookings first (soonest first), then the latest finished ones.
-    const whenKey = b => `${b.confirmedDate || b.date} ${b.confirmedTime || b.time}`;
-    const upcomingList = db.bookings.filter(b => !FINISHED_BOOKINGS.includes(b.status)).sort((a, b) => whenKey(a).localeCompare(whenKey(b)));
-    const pastList = db.bookings.filter(b => FINISHED_BOOKINGS.includes(b.status));
-    const recentBookings = [...upcomingList, ...pastList].slice(0, 6);
+    const recentBookings = db.bookings.slice(0, 6);
     const docs = db.documents.slice(0, 5);
     const insuranceDays = active ? daysRemaining(active.insurance) : Infinity;
 
@@ -279,7 +275,10 @@ export default function Dashboard() {
                     <div className="top-actions">
                         <div className="live-pill"><span /> LIVE SYNC</div>
                         <NotificationIconButton />
-                        <ProfileShortcut />
+                        <ThemeButton />
+                        <button className="profile-btn" type="button" aria-label="My profile" onClick={() => navigate("/profile")}>
+                            <i className="fas fa-user-circle" />
+                        </button>
                     </div>
                 </header>
 
@@ -401,15 +400,15 @@ export default function Dashboard() {
                         <div className="panel-title">
                             <div>
                                 <span className="section-label">SERVICE</span>
-                                <h2>My Bookings</h2>
+                                <h2>Recent Mechanic Bookings</h2>
                             </div>
-                            <button className="text-link" type="button" onClick={() => navigate("/bookings")}>All bookings</button>
+                            <button className="text-link" type="button" onClick={() => navigate("/profile")}>All bookings</button>
                         </div>
                         {(inProgress || needsAnswer || nextAppointment) && (
-                            <button type="button" className={`an-next-appt${needsAnswer && !inProgress ? " attention" : ""}`} onClick={() => navigate("/bookings", { state: { openBooking: (inProgress || needsAnswer || nextAppointment).id } })}>
+                            <button type="button" className={`an-next-appt${needsAnswer && !inProgress ? " attention" : ""}`} onClick={() => navigate("/profile")}>
                                 <i className={`fas ${inProgress ? "fa-screwdriver-wrench" : needsAnswer ? "fa-clock-rotate-left" : "fa-calendar-check"}`} />
                                 <span>
-                                    {inProgress ? <><strong>{inProgress.status === "OnTheWay" ? "Your mechanic is on the way" : "Work in progress"}</strong> {inProgress.service} · {inProgress.mechanic}</>
+                                    {inProgress ? <><strong>Work in progress</strong> {inProgress.service} at {inProgress.mechanic}</>
                                         : needsAnswer ? <><strong>New time suggested</strong> {needsAnswer.mechanic} proposed {formatDate(needsAnswer.proposedDate)}, {formatTime(needsAnswer.proposedTime)}. Tap to respond.</>
                                             : <><strong>Next appointment</strong> {nextAppointment.service} at {nextAppointment.mechanic} · {formatDate(nextAppointment.confirmedDate)}, {formatTime(nextAppointment.confirmedTime)}</>}
                                 </span>
@@ -424,7 +423,7 @@ export default function Dashboard() {
                                 <tbody id="bookingTable">
                                     {recentBookings.length ? recentBookings.map(booking => (
                                         <tr key={booking.id}>
-                                            <td><strong>{booking.mechanic || "Mechanic"}</strong>{!FINISHED_BOOKINGS.includes(booking.status) && <small className="an-upcoming-tag">Upcoming</small>}</td>
+                                            <td><strong>{booking.mechanic || "Mechanic"}</strong></td>
                                             <td>{booking.vehicleName || "--"}</td>
                                             <td>{formatDate(booking.confirmedDate || booking.date)}</td>
                                             <td><StatusBadge status={booking.status} /></td>
@@ -434,7 +433,7 @@ export default function Dashboard() {
                                                         <i className="fas fa-trash" />
                                                     </button>
                                                 ) : (
-                                                    <button className="row-delete-btn neutral" type="button" title="View booking" aria-label="View booking" onClick={() => navigate("/bookings", { state: { openBooking: booking.id } })}>
+                                                    <button className="row-delete-btn neutral" type="button" title="View booking" aria-label="View booking" onClick={() => navigate("/profile")}>
                                                         <i className="fas fa-chevron-right" />
                                                     </button>
                                                 )}

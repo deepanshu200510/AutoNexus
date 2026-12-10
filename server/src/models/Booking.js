@@ -4,23 +4,14 @@ const { requiredDate, optionalDate, isTimeString } = require("../utils/dates");
 
 /**
  * Booking lifecycle
- *   Requested ──accept──> Accepted ──(doorstep: on the way)──> OnTheWay ──start──> InProgress ──complete──> Completed
+ *   Requested ──accept──> Accepted ──start──> InProgress ──complete──> Completed
  *       │  └──propose time──> TimeProposed ──customer accepts──> Accepted
  *       ├──reject──> Rejected
  *       ├──no answer in 15 min──> Expired
  *       └──cancel (customer or mechanic, before InProgress)──> Cancelled
  */
-const STATUSES = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress", "Completed", "Rejected", "Expired", "Cancelled"];
-const ACTIVE_STATUSES = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"];
-
-const point = new mongoose.Schema(
-    {
-        lat: { type: Number, min: -90, max: 90, required: true },
-        lng: { type: Number, min: -180, max: 180, required: true },
-        address: { type: String, default: "", trim: true, maxlength: 200 }
-    },
-    { _id: false }
-);
+const STATUSES = ["Requested", "TimeProposed", "Accepted", "InProgress", "Completed", "Rejected", "Expired", "Cancelled"];
+const ACTIVE_STATUSES = ["Requested", "TimeProposed", "Accepted", "InProgress"];
 
 const timeField = (required) => ({
     type: String,
@@ -51,17 +42,6 @@ const bookingSchema = new mongoose.Schema(
         vehicleName: { type: String, default: "" },
         customerName: { type: String, default: "" },
         customerPhone: { type: String, default: "" },
-
-        // Where the work happens: at the garage ("workshop") or at the customer ("doorstep").
-        serviceMode: { type: String, enum: ["workshop", "doorstep"], default: "workshop" },
-        serviceLocation: { type: point, default: null }, // doorstep: where the mechanic should come
-        customerLocation: { type: point, default: null }, // where the customer was when they booked
-        distanceKm: { type: Number, default: null }, // garage/mechanic base -> customer
-        doorstepFee: { type: Number, default: 0 },
-        onTheWayAt: { type: Date, default: null },
-        // "Set next service reminder" after a completed job
-        followUpReminder: { type: mongoose.Schema.Types.ObjectId, ref: "Reminder", default: null },
-        followUpSkipped: { type: Boolean, default: false },
 
         // What the customer asked for
         date: { type: String, required: [true, "Booking date is required"], validate: requiredDate },
@@ -105,8 +85,6 @@ const bookingSchema = new mongoose.Schema(
             comment: { type: String, default: "", maxlength: 1000 },
             createdAt: { type: Date, default: null },
             reply: { type: String, default: "", maxlength: 1000 },
-            hidden: { type: Boolean, default: false }, // hidden by an admin (abusive/fake); not counted in ratings
-            hiddenReason: { type: String, default: "" },
             repliedAt: { type: Date, default: null }
         }
     },

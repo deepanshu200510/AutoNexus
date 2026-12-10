@@ -1,25 +1,28 @@
-import { PortalHeader } from "../../components/PortalLayout";
+import { useState } from "react";
+import { PortalHeader, StatusBadge } from "../../components/PortalLayout";
 import { BootScreen } from "../../components/AppLayout";
 import GarageForm from "./GarageForm";
 import Overview from "./Overview";
 import { useGarage } from "./MechanicArea";
+import { formatDate } from "../../lib/format";
 
 /**
  * /mechanic — what a mechanic sees depends on where their application is:
- * none → registration form, pending → dashboard with a set-up checklist,
- * rejected → reason + resubmit, suspended → contact support, approved → the dashboard.
+ * none → application form, pending → "under review", rejected → reason + resubmit,
+ * suspended → contact support, approved → the dashboard.
  */
 export default function MechanicHome() {
     const { garage, setGarage } = useGarage();
+    const [editing, setEditing] = useState(false);
 
     if (garage === undefined) return <BootScreen />;
 
     if (!garage) {
         return (
             <>
-                <PortalHeader eyebrow="Join AutoNexus" title="Register as a mechanic"
-                    subtitle="Own a garage, work on your own and go to customers, or both. Our team checks every registration, usually within a day." />
-                <div className="pt-alert"><i className="fas fa-circle-info" /><div>You'll need: your location (drop a pin on the map), a few photos, and at least one proof document such as a shop licence, GST certificate, Aadhaar or driving licence. You can set up services and hours right after submitting.</div></div>
+                <PortalHeader eyebrow="Garage partner" title="Register your garage"
+                    subtitle="Tell us about your garage. Our team checks every application before it goes live, usually within a day." />
+                <div className="pt-alert"><i className="fas fa-circle-info" /><div>You'll need: garage address (drop a pin on the map), a few photos, and at least one proof document such as a shop licence, GST certificate or Aadhaar.</div></div>
                 <GarageForm mode="apply" onSaved={setGarage} />
             </>
         );
@@ -51,6 +54,17 @@ export default function MechanicHome() {
         );
     }
 
-    // pending: the normal dashboard with a "getting ready" checklist on top
-    return <Overview />;
+    // pending
+    return (
+        <>
+            <div className="pt-status-screen">
+                <div className="big-icon"><i className="fas fa-hourglass-half" /></div>
+                <h1>Application under review</h1>
+                <p><strong>{garage.garageName}</strong> was submitted on {formatDate(garage.submittedAt)}. We'll email you as soon as it's approved, then this page becomes your garage dashboard.</p>
+                <p><StatusBadge status="pending" /></p>
+                {!editing && <button type="button" className="pt-btn" onClick={() => setEditing(true)}><i className="fas fa-pen" /> Edit application</button>}
+            </div>
+            {editing && <GarageForm garage={garage} mode="edit" onSaved={g => { setGarage(g); setEditing(false); }} />}
+        </>
+    );
 }

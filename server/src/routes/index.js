@@ -1,6 +1,6 @@
 const express = require("express");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
-const { documentUpload, garageUpload, avatarUpload } = require("../middleware/upload");
+const { documentUpload, garageUpload } = require("../middleware/upload");
 const rateLimit = require("../middleware/rateLimit");
 
 const auth = require("../controllers/authController");
@@ -29,11 +29,16 @@ const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: "
    ========================================================= */
 router.get("/health", (req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
 router.get("/public/stats", publicInfo.stats);
+router.get("/auth/config", auth.config);
 router.post("/auth/check-email", codeLimiter, auth.checkEmail);
 router.post("/auth/signup", authLimiter, auth.signup);
+router.post("/auth/verify-email", codeLimiter, auth.verifyEmail);
+router.post("/auth/resend-code", codeLimiter, auth.resendCode);
 router.post("/auth/login", authLimiter, auth.login);
+router.post("/auth/google", authLimiter, auth.google);
+router.post("/auth/forgot-password", codeLimiter, auth.forgotPassword);
+router.post("/auth/reset-password", codeLimiter, auth.resetPassword);
 router.post("/contact-messages", contactLimiter, contactMessages.create);
-router.get("/avatars/:userId", auth.avatar);
 
 /* =========================================================
    ANY SIGNED-IN USER (customer, mechanic or admin)
@@ -44,9 +49,8 @@ router.get("/auth/me", auth.me);
 router.put("/auth/me", auth.updateProfile);
 router.put("/auth/me/password", auth.changePassword);
 router.patch("/auth/me/settings", auth.updateSettings);
-router.patch("/auth/me/email", authLimiter, auth.changeEmail);
-router.post("/auth/me/avatar", avatarUpload, auth.uploadAvatar);
-router.delete("/auth/me/avatar", auth.removeAvatar);
+router.post("/auth/me/email", codeLimiter, auth.requestEmailChange);
+router.post("/auth/me/email/confirm", codeLimiter, auth.confirmEmailChange);
 
 router.get("/notifications", notifications.list);
 router.patch("/notifications/read-all", notifications.markAllRead);
@@ -71,18 +75,6 @@ adminRouter.post("/garages/:id/reactivate", admin.reactivate);
 adminRouter.get("/users", admin.listUsers);
 adminRouter.post("/users/:id/block", admin.blockUser);
 adminRouter.post("/users/:id/unblock", admin.unblockUser);
-adminRouter.get("/users/:id", admin.getUser);
-adminRouter.get("/bookings", admin.listBookings);
-adminRouter.post("/bookings/:id/cancel", admin.cancelBooking);
-adminRouter.get("/sos", admin.listSos);
-adminRouter.post("/sos/:id/resolve", admin.resolveSos);
-adminRouter.get("/reviews", admin.listReviews);
-adminRouter.post("/reviews/:id/hide", admin.hideReview);
-adminRouter.post("/reviews/:id/unhide", admin.unhideReview);
-adminRouter.post("/announce", admin.announce);
-adminRouter.get("/messages", admin.listMessages);
-adminRouter.patch("/messages/:id", admin.updateMessage);
-adminRouter.delete("/messages/:id", admin.deleteMessage);
 router.use("/admin", adminRouter);
 
 /* =========================================================
@@ -96,31 +88,23 @@ mech.post("/garage", garageUpload, garage.apply);
 mech.put("/garage", garageUpload, garage.updateGarage);
 mech.get("/garage/files/:fileId", garage.garageFile);
 mech.delete("/garage/files/:fileId", garage.removeGarageFile);
-// Setting up (works while the registration is pending, so everything is ready on approval)
-mech.use(garage.requireGarage);
+// Running the garage (approved only)
+mech.use(garage.requireApproved);
 mech.get("/dashboard", garage.dashboard);
 mech.post("/services", garage.addService);
 mech.put("/services/:serviceId", garage.updateService);
 mech.delete("/services/:serviceId", garage.removeService);
 mech.put("/hours", garage.updateHours);
-mech.put("/holidays", garage.updateHolidays);
-mech.put("/blocked", garage.updateBlocked);
 mech.patch("/settings", garage.updateSettings);
 mech.patch("/availability", garage.updateAvailability);
-mech.get("/earnings", garage.earnings);
-// Taking bookings and SOS calls (approved only)
-mech.use(garage.requireApproved);
 mech.get("/bookings", garage.listBookings);
-mech.post("/bookings/:id/onway", garage.onTheWay);
 mech.post("/bookings/:id/accept", garage.accept);
 mech.post("/bookings/:id/reject", garage.reject);
 mech.post("/bookings/:id/propose", garage.propose);
 mech.post("/bookings/:id/start", garage.start);
 mech.post("/bookings/:id/complete", garage.complete);
 mech.post("/bookings/:id/cancel", garage.cancel);
-mech.get("/calendar", garage.calendar);
 mech.get("/customers", garage.customers);
-mech.get("/customers/:id", garage.customerDetail);
 mech.get("/reviews", garage.reviews);
 mech.post("/reviews/:id/reply", garage.replyReview);
 mech.get("/sos", sos.mechanicList);
@@ -170,8 +154,6 @@ customer.patch("/bookings/:id/time", bookings.changeTime);
 customer.post("/bookings/:id/proposal", bookings.respondToProposal);
 customer.post("/bookings/:id/cancel", bookings.cancel);
 customer.post("/bookings/:id/review", bookings.review);
-customer.post("/bookings/:id/reminder", bookings.followUpReminder);
-customer.post("/bookings/:id/reminder/skip", bookings.skipFollowUp);
 customer.delete("/bookings/:id", bookings.remove);
 
 customer.get("/sos", sos.list);

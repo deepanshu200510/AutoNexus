@@ -4,7 +4,6 @@
  */
 const Booking = require("../models/Booking");
 const Garage = require("../models/Garage");
-const Reminder = require("../models/Reminder");
 const env = require("../config/env");
 const { resolveVehicle } = require("./vehicleController");
 const { ApiError, asyncHandler } = require("../utils/http");
@@ -25,17 +24,6 @@ function readTimePrefs(body) {
         if (flexMinutes < 15 || flexMinutes > 60) throw new ApiError(400, "Flexible window must be between 15 and 60 minutes.");
     }
     return { date, time, timeMode, flexMinutes };
-}
-
-function readPoint(raw, { required = false, label = "location" } = {}) {
-    if (!raw || raw.lat === undefined || raw.lng === undefined || raw.lat === "" || raw.lng === "") {
-        if (required) throw new ApiError(400, `Please share your ${label} so the mechanic knows where to come.`);
-        return null;
-    }
-    const lat = Number(raw.lat);
-    const lng = Number(raw.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new ApiError(400, `That ${label} isn't valid.`);
-    return { lat, lng, address: String(raw.address || "").trim().slice(0, 200) };
 }
 
 async function findOwned(userId, id) {
@@ -70,8 +58,7 @@ exports.list = asyncHandler(async (req, res) => {
     res.json({ bookings });
 });
 
-// POST /api/bookings   body: { garage, serviceId, vehicle, date, time, timeMode, flexMinutes, notes,
-//                              serviceMode: "workshop"|"doorstep", serviceLocation?: {lat,lng,address}, customerLocation?: {lat,lng} }
+// POST /api/bookings   body: { garage, serviceId, vehicle, date, time, timeMode, flexMinutes, notes }
 exports.create = asyncHandler(async (req, res) => {
     const garage = await Garage.findOne({ _id: req.body.garage || req.body.mechanicId, approvalStatus: "approved" });
     if (!garage) throw new ApiError(404, "This garage isn't available for booking.");
@@ -83,27 +70,9 @@ exports.create = asyncHandler(async (req, res) => {
     const prefs = readTimePrefs(req.body);
 
     // Max one active booking per vehicle.
-    const clash = await Booking.findOne({ user: req.user._id, vehicle: vehicleDoc._id, garage: { $ne: null }, status: { $in: Booking.ACTIVE_STATUSES } });
+    const clash = await Booking.findOne({ user: req.user._id, vehicle: vehicleDoc._id, status: { $in: Booking.ACTIVE_STATUSES } });
     if (clash) {
         throw new ApiError(409, `${vehicleDoc.name} already has an active booking with ${clash.mechanic}. Cancel or finish it first.`, { code: "VEHICLE_BUSY" });
-    }
-
-    // Where the work happens.
-    const serviceMode = req.body.serviceMode === "doorstep" ? "doorstep" : "workshop";
-    let serviceLocation = null;
-    let customerLocation = readPoint(req.body.customerLocation);
-    if (serviceMode === "doorstep") {
-        if (!garage.offersDoorstep) throw new ApiError(400, `${garage.garageName} doesn't offer doorstep service. Choose "Visit the garage".`);
-        serviceLocation = readPoint(req.body.serviceLocation, { required: true, label: "location" });
-        if (!serviceLocation.address) throw new ApiError(400, "Add an address or landmark so the mechanic can find you.");
-        customerLocation = customerLocation || { lat: serviceLocation.lat, lng: serviceLocation.lng, address: serviceLocation.address };
-    } else if (!garage.offersWorkshop) {
-        throw new ApiError(400, `${garage.garageName} only works at your location. Choose "Come to me".`);
-    }
-    const from = serviceLocation || customerLocation;
-    const distanceKm = from ? Math.round(schedule.distanceKm(garage.lat, garage.lng, from.lat, from.lng) * 10) / 10 : null;
-    if (serviceMode === "doorstep" && distanceKm > garage.serviceRadiusKm) {
-        throw new ApiError(400, `That's ${distanceKm} km away. ${garage.garageName} travels up to ${garage.serviceRadiusKm} km.`);
     }
 
     await assertBookable(garage, prefs, service.durationMins);
@@ -126,11 +95,6 @@ exports.create = asyncHandler(async (req, res) => {
         customerName: req.user.name,
         customerPhone: req.user.phone,
         ...prefs,
-        serviceMode,
-        serviceLocation,
-        customerLocation,
-        distanceKm,
-        doorstepFee: serviceMode === "doorstep" ? garage.doorstepFee : 0,
         notes: String(req.body.notes || "").slice(0, 1000),
         status: "Requested",
         expiresAt: new Date(Date.now() + env.requestTimeoutMinutes * 60000)
@@ -140,8 +104,8 @@ exports.create = asyncHandler(async (req, res) => {
 
     await notify(garage.user, {
         type: "Booking",
-        title: `New ${serviceMode === "doorstep" ? "doorstep " : ""}request: ${service.name}`,
-        detail: `${req.user.name} • ${vehicleDoc.label} • ${when(prefs.date, prefs.time)}${prefs.timeMode === "flexible" ? ` (±${prefs.flexMinutes} min)` : ""}${distanceKm !== null ? ` • ${distanceKm} km away` : ""}. Respond within ${env.requestTimeoutMinutes} minutes.`,
+        title: `New request: ${service.name}`,
+        detail: `${req.user.name} • ${vehicleDoc.label} • ${when(prefs.date, prefs.time)}${prefs.timeMode === "flexible" ? ` (±${prefs.flexMinutes} min)` : ""}. Respond within ${env.requestTimeoutMinutes} minutes.`,
         link: "/mechanic/requests"
     });
 
@@ -191,7 +155,7 @@ exports.respondToProposal = asyncHandler(async (req, res) => {
 // POST /api/bookings/:id/cancel   body: { reason? }  (before work starts)
 exports.cancel = asyncHandler(async (req, res) => {
     const booking = await findOwned(req.user._id, req.params.id);
-    if (!["Requested", "TimeProposed", "Accepted", "OnTheWay"].includes(booking.status)) {
+    if (!["Requested", "TimeProposed", "Accepted"].includes(booking.status)) {
         throw new ApiError(400, booking.status === "InProgress" ? "Work has already started, so this booking can't be cancelled." : "This booking can't be cancelled.");
     }
     const reason = String(req.body.reason || "").trim().slice(0, 300);
@@ -225,45 +189,4 @@ exports.remove = asyncHandler(async (req, res) => {
     if (booking.status === "Completed" && booking.rating) throw new ApiError(400, "Reviewed bookings stay in your history.");
     await booking.deleteOne();
     res.json({ message: "Booking removed from your history." });
-});
-
-// POST /api/bookings/:id/reminder   body: { date }  - "Set next service reminder" after a completed job
-exports.followUpReminder = asyncHandler(async (req, res) => {
-    const booking = await findOwned(req.user._id, req.params.id);
-    if (booking.status !== "Completed") throw new ApiError(400, "You can set the next service reminder once this job is completed.");
-    const date = String(req.body.date || "");
-    if (!isDateString(date)) throw new ApiError(400, "Choose a valid date.");
-    if (date <= schedule.localNow().date) throw new ApiError(400, "Pick a date in the future.");
-    if (booking.followUpReminder) {
-        const existing = await Reminder.findOne({ _id: booking.followUpReminder, user: req.user._id });
-        if (existing) {
-            existing.date = date;
-            existing.completed = false;
-            existing.notifiedAt = null;
-            await existing.save();
-            return res.json({ message: "Reminder moved.", reminder: existing, booking });
-        }
-    }
-    const reminder = await Reminder.create({
-        user: req.user._id,
-        title: `Next service: ${booking.service}`.slice(0, 120),
-        vehicle: booking.vehicle || null,
-        vehicleName: booking.vehicleName || "",
-        category: "Service",
-        date,
-        time: "09:00",
-        notes: `Last done by ${booking.mechanic}${booking.completedAt ? ` on ${booking.completedAt.toISOString().slice(0, 10)}` : ""}.`,
-        notify: true
-    });
-    booking.followUpReminder = reminder._id;
-    await booking.save();
-    res.status(201).json({ message: "Reminder set. You'll find it on the Reminders page.", reminder, booking });
-});
-
-// POST /api/bookings/:id/reminder/skip  - don't ask again for this booking
-exports.skipFollowUp = asyncHandler(async (req, res) => {
-    const booking = await findOwned(req.user._id, req.params.id);
-    booking.followUpSkipped = true;
-    await booking.save();
-    res.json({ booking });
 });

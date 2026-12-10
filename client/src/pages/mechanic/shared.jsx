@@ -117,28 +117,3 @@ export function Timeline({ items }) {
         </ul>
     );
 }
-
-/**
- * Flexible-time picker: 4 boxes (±15/30/45/60 min). When a start time is chosen,
- * each box also shows the actual window, e.g. "10:00 – 11:00".
- */
-export const FLEX_OPTIONS = [15, 30, 45, 60];
-export function FlexPicker({ value, onChange, time }) {
-    const centre = toMinutes(time);
-    return (
-        <div className="an-flex-picker" role="radiogroup" aria-label="How flexible is your time?">
-            {FLEX_OPTIONS.map(mins => {
-                const range = centre !== null
-                    ? `${formatTime(fromMinutes(Math.max(0, centre - mins)))} – ${formatTime(fromMinutes(Math.min(1439, centre + mins)))}`
-                    : mins === 60 ? "up to 1 hour" : `${mins} minutes`;
-                return (
-                    <button key={mins} type="button" role="radio" aria-checked={value === mins}
-                        className={`an-flex-box${value === mins ? " selected" : ""}`} onClick={() => onChange(mins)}>
-                        <strong>±{mins} min</strong>
-                        <small>{range}</small>
-                    </button>
-                );
-            })}
-        </div>
-    );
-}

@@ -1,55 +1,16 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { StatusBadge } from "../components/PortalLayout";
 import usePageStyles from "../hooks/usePageStyles";
 import vehiclesCss from "../styles/pages/vehicles.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
 import VehicleForm, { formToPayload, validateVehicle } from "../components/VehicleForm";
-import { NotificationBell, ProfileShortcut } from "../components/TopbarActions";
+import { NotificationBell, ProfileShortcut, TopSearch } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
-import { daysRemaining, daysUntil, formatDate, formatKm, formatMoney, getActiveVehicle, healthLabel } from "../lib/format";
+import { daysRemaining, daysUntil, formatDate, formatKm, getActiveVehicle, healthLabel } from "../lib/format";
 
-const FINISHED = ["Completed", "Rejected", "Expired", "Cancelled"];
-// Bookings made for this vehicle (by id; older bookings without an id match on the name).
-const historyFor = (v, bookings) => bookings.filter(b => (b.vehicle ? b.vehicle === v.id : b.vehicleName && b.vehicleName.startsWith(v.name)));
-
-function ServiceHistory({ vehicle, bookings, onOpen }) {
-    const navigate = useNavigate();
-    const list = historyFor(vehicle, bookings);
-    const done = list.filter(b => b.status === "Completed");
-    const upcoming = list.filter(b => !FINISHED.includes(b.status));
-    const shown = [...upcoming, ...done, ...list.filter(b => FINISHED.includes(b.status) && b.status !== "Completed")];
-    return (
-        <>
-            <h3 className="vehicle-detail-health-title">Service History</h3>
-            <div className="an-vh-summary">
-                <span><strong>{done.length}</strong> service{done.length === 1 ? "" : "s"} done</span>
-                <span><strong>{formatMoney(done.reduce((s, b) => s + (b.amount || 0), 0))}</strong> spent</span>
-                <span><strong>{upcoming.length}</strong> upcoming</span>
-            </div>
-            {shown.length ? (
-                <ul className="an-vh-list">
-                    {shown.map(b => (
-                        <li key={b.id}>
-                            <button type="button" onClick={() => { onOpen(); navigate("/bookings", { state: { openBooking: b.id } }); }}>
-                                <span className="an-vh-date">{formatDate(b.confirmedDate || b.date)}</span>
-                                <span className="an-vh-main"><strong>{b.service}</strong><small>{b.mechanic}{b.status === "Completed" && b.finalNotes ? ` · ${b.finalNotes}` : ""}</small></span>
-                                <span className="an-vh-side">{b.status === "Completed" && <b>{formatMoney(b.amount)}</b>}<StatusBadge status={b.status} /></span>
-                            </button>
-                        </li>
-                    ))}
-                </ul>
-            ) : (
-                <p className="an-vh-empty">No services booked for this vehicle yet. <button type="button" className="an-link" onClick={() => { onOpen(); navigate("/mechanics"); }}>Find a mechanic</button></p>
-            )}
-        </>
-    );
-}
-
-function VehicleDetails({ vehicle, bookings, onClose }) {
+function VehicleDetails({ vehicle, onClose }) {
     const h = vehicle.health;
     const rows = [
         ["Fuel Type", vehicle.fuel || "—"],
@@ -68,8 +29,6 @@ function VehicleDetails({ vehicle, bookings, onClose }) {
             <span className="section-label">VEHICLE DETAILS</span>
             <h2>{vehicle.name}</h2>
             <p className="modal-subtitle">{vehicle.number || "Registration unavailable"}</p>
-            <ServiceHistory vehicle={vehicle} bookings={bookings} onOpen={onClose} />
-            <h3 className="vehicle-detail-health-title">Details</h3>
             <div className="vehicle-detail-grid">
                 {rows.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
             </div>
@@ -89,8 +48,6 @@ export default function Vehicles() {
     const confirm = useConfirm();
     const { data: vehicleData, loading } = useApiData("/vehicles", { initial: { vehicles: [] } });
     const { data: reminderData } = useApiData("/reminders", { initial: { reminders: [] } });
-    const { data: bookingData } = useApiData("/bookings", { initial: { bookings: [] } });
-    const bookings = (bookingData && bookingData.bookings) || [];
     const vehicles = (vehicleData && vehicleData.vehicles) || [];
     const reminders = (reminderData && reminderData.reminders) || [];
 
@@ -176,6 +133,7 @@ export default function Vehicles() {
                         <p>Manage your vehicles, service details and important information in one place.</p>
                     </div>
                     <div className="top-right">
+                        <TopSearch value={query} onChange={setQuery} />
                         <NotificationBell />
                         <ProfileShortcut />
                     </div>
@@ -235,9 +193,6 @@ export default function Vehicles() {
                     ) : filtered.map(v => {
                         const isActive = Boolean(v.active);
                         const insuranceDays = daysUntil(v.insurance);
-                        const history = historyFor(v, bookings);
-                        const lastDone = history.find(b => b.status === "Completed");
-                        const next = history.filter(b => !FINISHED.includes(b.status)).sort((a, b) => (a.confirmedDate || a.date).localeCompare(b.confirmedDate || b.date))[0];
                         return (
                             <article className="vehicle-card" key={v.id}>
                                 <div className="vehicle-top">
@@ -257,17 +212,8 @@ export default function Vehicles() {
                                     </div>
                                     <div className="meta-box"><span>Health</span><strong>{v.health.overall}% • {healthLabel(v.health.overall)}</strong></div>
                                 </div>
-                                <button type="button" className="an-vh-strip" onClick={() => setViewing(v)} title="See service history">
-                                    <i className="fas fa-clock-rotate-left" />
-                                    <span>
-                                        {next ? <><strong>Booked:</strong> {next.service} · {formatDate(next.confirmedDate || next.date)}</>
-                                            : lastDone ? <><strong>Last service:</strong> {lastDone.service} at {lastDone.mechanic} · {formatDate(lastDone.confirmedDate || lastDone.date)}</>
-                                                : <>No services booked yet</>}
-                                    </span>
-                                    <em>{history.filter(b => b.status === "Completed").length} done</em>
-                                </button>
                                 <div className="vehicle-actions">
-                                    <button type="button" onClick={() => setViewing(v)}><i className="fas fa-clock-rotate-left" /> History</button>
+                                    <button type="button" onClick={() => setViewing(v)}><i className="fas fa-eye" /> View</button>
                                     <button type="button" onClick={() => openEdit(v)}><i className="fas fa-pen" /> Edit</button>
                                     <button type="button" className={`set-active ${isActive ? "is-active" : ""}`} onClick={() => setActive(v)} disabled={isActive}>
                                         <i className="fas fa-star" /> {isActive ? "Active" : "Set Active"}
@@ -345,7 +291,7 @@ export default function Vehicles() {
                 <VehicleForm initial={editing && editing.id ? editing : null} onSubmit={save} busy={saving} error={formError} />
             </Modal>
 
-            {viewing && <VehicleDetails vehicle={vehicles.find(v => v.id === viewing.id) || viewing} bookings={bookings} onClose={() => setViewing(null)} />}
+            {viewing && <VehicleDetails vehicle={vehicles.find(v => v.id === viewing.id) || viewing} onClose={() => setViewing(null)} />}
         </>
     );
 }
