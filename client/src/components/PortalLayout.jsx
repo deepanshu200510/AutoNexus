@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import usePageStyles from "../hooks/usePageStyles";
 import portalCss from "../styles/pages/portal.css?inline";
@@ -6,6 +7,9 @@ import { useAuth } from "../context/AuthContext";
 import { NotificationProvider, useNotifications } from "../context/NotificationContext";
 import { useTheme } from "../context/ThemeContext";
 import { initials } from "../lib/format";
+
+// Lets an area add something to every page header (e.g. the mechanic's online/offline switch).
+const HeaderExtraContext = createContext(null);
 
 /**
  * Shell for the mechanic and admin areas: sidebar (desktop) / bottom bar
@@ -58,11 +62,13 @@ function PortalShell({ nav, areaLabel }) {
     );
 }
 
-export default function PortalLayout({ role, nav, areaLabel }) {
+export default function PortalLayout({ role, nav, areaLabel, headerExtra = null }) {
     return (
         <RequireRole role={role}>
             <NotificationProvider>
-                <PortalShell nav={nav} areaLabel={areaLabel} />
+                <HeaderExtraContext.Provider value={headerExtra}>
+                    <PortalShell nav={nav} areaLabel={areaLabel} />
+                </HeaderExtraContext.Provider>
             </NotificationProvider>
         </RequireRole>
     );
@@ -72,6 +78,7 @@ export default function PortalLayout({ role, nav, areaLabel }) {
 export function PortalHeader({ eyebrow, title, subtitle, children }) {
     const { count, open } = useNotifications();
     const { theme, toggleTheme } = useTheme();
+    const extra = useContext(HeaderExtraContext);
     return (
         <header className="pt-topbar">
             <div>
@@ -81,6 +88,7 @@ export function PortalHeader({ eyebrow, title, subtitle, children }) {
             </div>
             <div className="pt-top-actions">
                 {children}
+                {extra}
                 <button type="button" className="pt-icon-btn" onClick={open} aria-label={`Notifications (${count})`}>
                     <i className="fas fa-bell" />{count ? <b>{count}</b> : null}
                 </button>
@@ -101,6 +109,7 @@ export const STATUS_LABELS = {
     Requested: "Requested",
     TimeProposed: "New time proposed",
     Accepted: "Accepted",
+    OnTheWay: "On the way",
     InProgress: "In progress",
     Completed: "Completed",
     Rejected: "Rejected",

@@ -11,20 +11,48 @@ export default function Overview() {
     const { data, loading } = useApiData("/mechanic/dashboard");
     const { run, busy } = useAction();
 
-    if (loading && !data) return <PortalHeader eyebrow="Garage partner" title={garage.garageName} subtitle="Loading your dashboard…" />;
-    if (!data) return <PortalHeader eyebrow="Garage partner" title={garage.garageName} subtitle="Couldn't load the dashboard. Refresh to try again." />;
+    const eyebrow = garage.offersWorkshop ? (garage.offersDoorstep ? "Garage + doorstep service" : "Garage partner") : "Doorstep mechanic";
+    if (loading && !data) return <PortalHeader eyebrow={eyebrow} title={garage.garageName} subtitle="Loading your dashboard…" />;
+    if (!data) return <PortalHeader eyebrow={eyebrow} title={garage.garageName} subtitle="Couldn't load the dashboard. Refresh to try again." />;
 
     const { stats, live, requests, today } = data;
     const meterPct = Math.min(100, Math.round((stats.busyNow / Math.max(stats.capacity, 1)) * 100));
+    const pending = garage.approvalStatus !== "approved";
+    const unit = garage.offersWorkshop ? "bays" : "jobs at a time";
+    const checklist = [
+        ["Registration submitted", true, null],
+        ["At least one service with a price", garage.services.some(s => s.active), "/mechanic/services"],
+        ["Working hours set (check them!)", garage.workingHours.some(h => h.open), "/mechanic/availability"],
+        [garage.offersWorkshop ? "Photos of your garage" : "A photo of you or your tools", garage.photos.length > 0, "/mechanic/profile"],
+        ["Approved by the AutoNexus team", !pending, null]
+    ];
 
     return (
         <>
-            <PortalHeader eyebrow="Garage partner" title={garage.garageName} subtitle={`${live.label} · Today ${live.todayHours}`}>
-                <StatusBadge status={live.state} label={live.label} />
-            </PortalHeader>
+            <PortalHeader eyebrow={eyebrow} title={garage.garageName}
+                subtitle={pending ? "Get set up while we review your registration." : `${live.label} · Today ${live.todayHours}${garage.offersDoorstep ? ` · Travels up to ${garage.serviceRadiusKm} km` : ""}`} />
 
-            {live.state === "temporarily_closed" && (
-                <div className="pt-alert warning"><i className="fas fa-store-slash" /><div>Your garage is temporarily closed{live.closedUntil ? ` until ${new Date(live.closedUntil).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}. Customers can't book you right now. <button type="button" className="an-link-btn" onClick={() => navigate("/mechanic/availability")}>Change status</button></div></div>
+            {pending && (
+                <section className="pt-card pt-setup">
+                    <div className="pt-card-head">
+                        <div><span className="pt-label">Getting ready</span><h2>Your registration is under review</h2>
+                            <p>Customers will see you as soon as you're approved (usually within a day). Everything below can be done now.</p></div>
+                        <StatusBadge status="pending" />
+                    </div>
+                    <ul className="pt-checklist">
+                        {checklist.map(([label, done, to]) => (
+                            <li key={label} className={done ? "done" : ""}>
+                                <i className={`fas ${done ? "fa-circle-check" : "fa-circle"}`} />
+                                <span>{label}</span>
+                                {!done && to && <button type="button" className="pt-btn sm" onClick={() => navigate(to)}>Do it</button>}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+
+            {!pending && live.state === "temporarily_closed" && (
+                <div className="pt-alert warning"><i className="fas fa-store-slash" /><div>You're {live.closedUntil ? "temporarily closed" : "offline"}{live.closedUntil ? ` until ${new Date(live.closedUntil).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}. Customers can't book you right now. Use the switch at the top to go online.</div></div>
             )}
             {!garage.services.some(s => s.active) && (
                 <div className="pt-alert warning"><i className="fas fa-screwdriver-wrench" /><div>You have no active services, so customers can't book you. <button type="button" className="an-link-btn" onClick={() => navigate("/mechanic/services")}>Add services</button></div></div>
@@ -62,8 +90,8 @@ export default function Overview() {
                                     <div className="pt-list-item" key={b.id}>
                                         <div className="pt-list-icon"><i className="fas fa-wrench" /></div>
                                         <div className="pt-list-body">
-                                            <strong>{b.service} · {b.vehicleName}</strong>
-                                            <span>{b.customerName} · {requestedWindow(b)}</span>
+                                            <strong>{b.service} · {b.vehicleName} {b.serviceMode === "doorstep" && <span className="pt-tag doorstep"><i className="fas fa-location-dot" /> Doorstep</span>}</strong>
+                                            <span>{b.customerName} · {requestedWindow(b)}{b.distanceKm !== null && b.distanceKm !== undefined ? ` · ${b.distanceKm} km away` : ""}</span>
                                         </div>
                                         <Countdown expiresAt={b.expiresAt} />
                                     </div>
@@ -83,11 +111,15 @@ export default function Overview() {
                                     <div className="pt-list-item" key={b.id}>
                                         <div className="pt-list-icon"><i className="fas fa-clock" /></div>
                                         <div className="pt-list-body">
-                                            <strong>{formatTime(b.confirmedTime)} · {b.service}</strong>
-                                            <span>{b.customerName} · {b.vehicleName}</span>
+                                            <strong>{formatTime(b.confirmedTime)} · {b.service} {b.serviceMode === "doorstep" && <span className="pt-tag doorstep"><i className="fas fa-location-dot" /> Doorstep</span>}</strong>
+                                            <span>{b.customerName} · {b.vehicleName}{b.serviceMode === "doorstep" && b.serviceLocation ? ` · ${b.serviceLocation.address}` : ""}</span>
                                         </div>
                                         <StatusBadge status={b.status} />
-                                        {b.status === "Accepted" && (
+                                        {b.status === "Accepted" && b.serviceMode === "doorstep" && (
+                                            <button type="button" className="pt-btn sm" disabled={busy === b.id}
+                                                onClick={() => run(b.id, `/mechanic/bookings/${b.id}/onway`)}><i className="fas fa-motorcycle" /> On my way</button>
+                                        )}
+                                        {(b.status === "OnTheWay" || (b.status === "Accepted" && b.serviceMode !== "doorstep")) && (
                                             <button type="button" className="pt-btn sm primary" disabled={busy === b.id}
                                                 onClick={() => run(b.id, `/mechanic/bookings/${b.id}/start`)}>Start</button>
                                         )}
@@ -102,9 +134,9 @@ export default function Overview() {
                     <div className="pt-card">
                         <span className="pt-label">Right now</span>
                         <h2>Capacity</h2>
-                        <p className="pt-subtitle">{stats.busyNow} of {stats.capacity} bays busy</p>
+                        <p className="pt-subtitle">{stats.busyNow} of {stats.capacity} {unit} busy</p>
                         <div className={`pt-meter${meterPct >= 100 ? " full" : ""}`}><span style={{ width: `${meterPct}%` }} /></div>
-                        <p className="pt-help">When every bay is busy, new bookings for that time are blocked automatically.</p>
+                        <p className="pt-help">When you're at your limit, new bookings for that time are blocked automatically.</p>
                         <button type="button" className="pt-btn sm ghost" onClick={() => navigate("/mechanic/availability")}>Change capacity &amp; hours</button>
                     </div>
                     <div className="pt-card">

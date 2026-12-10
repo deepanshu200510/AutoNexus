@@ -5,6 +5,7 @@ import useApiData from "../../hooks/useApiData";
 import { useConfirm } from "../../context/ConfirmContext";
 import { formatDate, formatTime, todayISO } from "../../lib/format";
 import { Countdown, Empty, priceRange, requestedWindow, useAction, windowTimes } from "./shared";
+import { JobLocation } from "./JobMap";
 
 function AcceptModal({ booking, onClose, onDone }) {
     const options = windowTimes(booking);
@@ -72,17 +73,18 @@ export function RequestCard({ booking, onAccept, onPropose, onReject, busy }) {
         <article className="pt-card pt-request">
             <div className="pt-request-top">
                 <div>
-                    <h3>{b.service}</h3>
+                    <h3>{b.service} {b.serviceMode === "doorstep" && <span className="pt-tag doorstep"><i className="fas fa-location-dot" /> Doorstep</span>}</h3>
                     <div className="pt-request-meta">
                         <span><i className="fas fa-user" /> {b.customerName}</span>
                         <span><i className="fas fa-car" /> {b.vehicleName}</span>
-                        <span><i className="fas fa-indian-rupee-sign" /> {priceRange(b.priceMin, b.priceMax)}</span>
+                        <span><i className="fas fa-indian-rupee-sign" /> {priceRange(b.priceMin, b.priceMax)}{b.doorstepFee ? ` + ₹${b.doorstepFee} visit` : ""}</span>
                         <span><i className="fas fa-hourglass" /> ~{b.durationMins} min</span>
                     </div>
                 </div>
                 {b.status === "Requested" ? <Countdown expiresAt={b.expiresAt} /> : <StatusBadge status={b.status} />}
             </div>
             <p><i className="fas fa-calendar" /> <strong>{requestedWindow(b)}</strong></p>
+            <JobLocation booking={b} />
             {b.status === "TimeProposed" && <p className="muted">You proposed {formatDate(b.proposedDate)} at {formatTime(b.proposedTime)} — waiting for the customer.</p>}
             {b.notes && <p className="muted">“{b.notes}”</p>}
             {b.status === "Requested" && (

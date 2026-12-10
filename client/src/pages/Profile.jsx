@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import usePageStyles from "../hooks/usePageStyles";
 import profileCss from "../styles/pages/profile.css?inline";
 import useApiData from "../hooks/useApiData";
@@ -13,7 +13,7 @@ import { useConfirm } from "../context/ConfirmContext";
 import { requestNotificationPermission } from "../hooks/useReminderAlerts";
 import { formatDate, formatLongDate, formatMoney, formatTime, initials, todayISO } from "../lib/format";
 import { validatePassword } from "./Signup";
-import { Countdown, priceRange, requestedWindow, Timeline } from "./mechanic/shared";
+import { Countdown, FlexPicker, priceRange, requestedWindow, Timeline } from "./mechanic/shared";
 
 function EditProfileModal({ user, onClose, onSaved, onChangeEmail }) {
     const [form, setForm] = useState({
@@ -151,7 +151,7 @@ function PasswordModal({ hasPassword, onClose, onSaved }) {
 }
 
 const FINISHED = ["Completed", "Rejected", "Expired", "Cancelled"];
-const CANCELLABLE = ["Requested", "TimeProposed", "Accepted"];
+const CANCELLABLE = ["Requested", "TimeProposed", "Accepted", "OnTheWay"];
 
 function ChangeTimeForm({ booking, onDone, onCancel }) {
     const toast = useToast();
@@ -183,10 +183,7 @@ function ChangeTimeForm({ booking, onDone, onCancel }) {
                 <button type="button" role="radio" aria-checked={form.timeMode === "flexible"} className={form.timeMode === "flexible" ? "active" : ""} onClick={() => set("timeMode", "flexible")}><i className="fas fa-arrows-left-right" /> Flexible</button>
             </div>
             {form.timeMode === "flexible" && (
-                <label className="an-range">
-                    <span>Give or take <strong>±{form.flexMinutes} min</strong></span>
-                    <input type="range" min="15" max="60" step="15" value={form.flexMinutes} onChange={e => set("flexMinutes", Number(e.target.value))} aria-label="Flexible window in minutes" />
-                </label>
+                <FlexPicker value={form.flexMinutes} onChange={mins => set("flexMinutes", mins)} time={form.time} />
             )}
             <div className="an-inline-actions">
                 <button className="save-btn" type="submit" disabled={busy}><i className="fas fa-check" /> {busy ? "Saving..." : "Save new time"}</button>
@@ -301,6 +298,7 @@ function BookingModal({ booking: initial, onClose }) {
                         </div>
                     </div>
                 )}
+                {b.status === "OnTheWay" && <p className="an-callout an-callout-accent"><i className="fas fa-motorcycle" /> <strong>{b.mechanic} is on the way</strong> to {b.serviceLocation ? b.serviceLocation.address : "your location"}. Keep your phone handy.</p>}
                 {b.status === "Rejected" && <p className="an-callout an-callout-danger"><i className="fas fa-circle-xmark" /> The garage couldn't take this booking{b.rejectionReason ? `: ${b.rejectionReason}` : "."}</p>}
                 {b.status === "Expired" && <p className="an-callout"><i className="fas fa-clock" /> The garage didn't answer within 15 minutes. Try booking another garage or a different time.</p>}
                 {b.status === "Cancelled" && <p className="an-callout"><i className="fas fa-ban" /> Cancelled by {b.cancelledBy === "customer" ? "you" : b.cancelledBy === "mechanic" ? "the garage" : "AutoNexus"}{b.cancelReason ? `: ${b.cancelReason}` : "."}</p>}
@@ -310,7 +308,8 @@ function BookingModal({ booking: initial, onClose }) {
                     <div className="booking-detail-box"><span>Vehicle</span><strong>{b.vehicleName || "—"}</strong></div>
                     <div className="booking-detail-box"><span>You asked for</span><strong>{requestedWindow(b)}</strong></div>
                     <div className="booking-detail-box"><span>Confirmed time</span><strong>{b.confirmedDate ? `${formatDate(b.confirmedDate)}, ${formatTime(b.confirmedTime)}` : "Not yet"}</strong></div>
-                    <div className="booking-detail-box"><span>Estimate</span><strong>{priceRange(b.priceMin, b.priceMax)}</strong></div>
+                    <div className="booking-detail-box"><span>Where</span><strong>{b.serviceMode === "doorstep" ? `Doorstep: ${b.serviceLocation ? b.serviceLocation.address : "your location"}` : "At the garage"}</strong></div>
+                    <div className="booking-detail-box"><span>Estimate</span><strong>{priceRange(b.priceMin, b.priceMax)}{b.doorstepFee ? ` + ₹${b.doorstepFee} visit` : ""}</strong></div>
                     <div className="booking-detail-box"><span>Amount</span><strong>{b.status === "Completed" ? formatMoney(b.amount) : "—"}</strong></div>
                 </div>
                 <p>{b.notes || "No notes."}</p>
@@ -348,7 +347,7 @@ const FILTERS = [
     ["Rejected", "Rejected"],
     ["Expired", "Expired"]
 ];
-const ACTIVE = ["Requested", "TimeProposed", "Accepted", "InProgress"];
+const ACTIVE = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"];
 
 export default function Profile() {
     usePageStyles(profileCss);
@@ -365,6 +364,17 @@ export default function Profile() {
 
     const [modal, setModal] = useState(null); // "profile" | "password" | "email"
     const [viewBooking, setViewBooking] = useState(null);
+    // Opened from elsewhere (e.g. "Details" on Find Mechanics): show that booking straight away.
+    const location = useLocation();
+    const openId = location.state && location.state.openBooking;
+    useEffect(() => {
+        if (!openId) return;
+        const found = bookings.find(b => b.id === openId);
+        if (found) {
+            setViewBooking(found);
+            navigate(".", { replace: true, state: null });
+        }
+    }, [openId, bookings, navigate]);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
     const [settings, setSettings] = useState(user.settings || { notifications: true, emailUpdates: true });

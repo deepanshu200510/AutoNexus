@@ -49,7 +49,17 @@ const garageSchema = new mongoose.Schema(
     {
         user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, unique: true },
 
-        garageName: { type: String, required: [true, "Garage name is required"], trim: true, maxlength: 80 },
+        // What kind of provider this is. A garage (customers come to the workshop), an individual
+        // mechanic who travels to the customer ("doorstep"), or both. At least one must be on.
+        offersWorkshop: { type: Boolean, default: true },
+        offersDoorstep: { type: Boolean, default: false },
+        serviceRadiusKm: { type: Number, min: [1, "Service radius must be at least 1 km"], max: [50, "Service radius can be at most 50 km"], default: 8 },
+        doorstepFee: { type: Number, min: [0, "Visit fee can't be negative"], default: 0 },
+        experienceYears: { type: Number, min: 0, max: 60, default: 0 },
+        vehicleTypes: { type: [{ type: String, enum: ["car", "bike", "commercial"] }], default: ["car"] },
+
+        // Business name. Individual mechanics without a shop can leave it empty; their own name is used.
+        garageName: { type: String, trim: true, maxlength: 80, default: "" },
         ownerName: { type: String, required: [true, "Owner name is required"], trim: true, maxlength: 80 },
         phone: { type: String, required: [true, "Phone is required"], trim: true, match: [/^\+?[0-9\s-]{7,20}$/, "Invalid phone number"] },
         description: { type: String, default: "", trim: true, maxlength: 600 },
@@ -78,6 +88,11 @@ const garageSchema = new mongoose.Schema(
         closedUntil: { type: Date, default: null },
         closedReason: { type: String, default: "", maxlength: 200 },
         acceptsSos: { type: Boolean, default: true },
+        // Days off (holidays, personal leave): closed for bookings on these dates.
+        holidays: {
+            type: [{ _id: false, date: { type: String, required: true }, reason: { type: String, default: "", maxlength: 80 } }],
+            default: []
+        },
 
         ratingAvg: { type: Number, default: 0 },
         ratingCount: { type: Number, default: 0 },
@@ -87,6 +102,18 @@ const garageSchema = new mongoose.Schema(
 );
 
 garageSchema.index({ approvalStatus: 1, lat: 1, lng: 1 });
+
+garageSchema.pre("validate", function fillDefaults(next) {
+    if (!this.garageName && this.ownerName) this.garageName = this.ownerName;
+    if (!this.offersWorkshop && !this.offersDoorstep) this.invalidate("offersWorkshop", "Choose at least one: a workshop customers visit, or doorstep service.");
+    next();
+});
+
+// "garage" | "mobile" | "both" - handy for labels and filters.
+garageSchema.virtual("providerType").get(function providerType() {
+    if (this.offersWorkshop && this.offersDoorstep) return "both";
+    return this.offersDoorstep ? "mobile" : "garage";
+});
 
 garageSchema.plugin(toJSON);
 garageSchema.statics.SERVICE_CATEGORIES = SERVICE_CATEGORIES;

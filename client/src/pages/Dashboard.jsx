@@ -13,9 +13,9 @@ import { useConfirm } from "../context/ConfirmContext";
 import { StatusBadge } from "../components/PortalLayout";
 import { daysRemaining, EMPTY_HEALTH, formatDate, formatTime, getActiveVehicle } from "../lib/format";
 import { getUserLocation } from "../lib/location";
-import { createMap, divIcon, escapeHTML, L } from "../lib/map";
+import { createMap, destroyMap, divIcon, escapeHTML, L } from "../lib/map";
 
-const ACTIVE_BOOKINGS = ["Requested", "TimeProposed", "Accepted", "InProgress"];
+const ACTIVE_BOOKINGS = ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"];
 const FINISHED_BOOKINGS = ["Completed", "Rejected", "Expired", "Cancelled"];
 const EMPTY = { vehicles: [], documents: [], bookings: [], reminders: [], sosCount: 0 };
 
@@ -52,7 +52,7 @@ function DashboardMap({ onMechanicsCount }) {
         if (!map) return;
         setStatus("Finding garages...");
         try {
-            const { garages: mechanics } = await api("/garages/nearby", { query: { lat, lng, radiusKm: 15 } });
+            const { garages: mechanics, nearest } = await api("/garages/nearby", { query: { lat, lng, radiusKm: 15 } });
             if (!mapRef.current) return;
             layers.current.mechanics.forEach(marker => map.removeLayer(marker));
             layers.current.mechanics = mechanics.map(place => {
@@ -79,7 +79,7 @@ function DashboardMap({ onMechanicsCount }) {
 
             setStatus(`${mechanics.length} garage${mechanics.length === 1 ? "" : "s"}`);
             setCount(mechanics.length);
-            setSubtitle(mechanics.length ? "Verified garages within 15 km." : "No registered garages within 15 km yet.");
+            setSubtitle(mechanics.length ? "Verified garages within 15 km." : nearest ? `None within 15 km. Nearest: ${nearest.name}${nearest.city ? `, ${nearest.city}` : ""} (${Math.round(nearest.distance)} km).` : "No registered garages yet.");
             if (onMechanicsCount) onMechanicsCount(mechanics.length);
         } catch (err) {
             setStatus("Couldn't load garages");
@@ -117,7 +117,7 @@ function DashboardMap({ onMechanicsCount }) {
         return () => {
             mapRef.current = null;
             layers.current = { user: null, mechanics: [] };
-            map.remove();
+            destroyMap(map);
         };
     }, [loadMechanics]);
 
@@ -181,9 +181,9 @@ export default function Dashboard() {
     const activeList = db.bookings.filter(b => ACTIVE_BOOKINGS.includes(b.status));
     const activeBookings = activeList.length;
     const nextAppointment = activeList
-        .filter(b => b.confirmedDate && b.status !== "InProgress")
+        .filter(b => b.confirmedDate && !["InProgress", "OnTheWay"].includes(b.status))
         .sort((a, b) => `${a.confirmedDate} ${a.confirmedTime}`.localeCompare(`${b.confirmedDate} ${b.confirmedTime}`))[0];
-    const inProgress = activeList.find(b => b.status === "InProgress");
+    const inProgress = activeList.find(b => b.status === "InProgress" || b.status === "OnTheWay");
     const needsAnswer = activeList.find(b => b.status === "TimeProposed");
     const pendingReminders = db.reminders.filter(r => !r.completed);
     const upcoming = pendingReminders
@@ -408,7 +408,7 @@ export default function Dashboard() {
                             <button type="button" className={`an-next-appt${needsAnswer && !inProgress ? " attention" : ""}`} onClick={() => navigate("/profile")}>
                                 <i className={`fas ${inProgress ? "fa-screwdriver-wrench" : needsAnswer ? "fa-clock-rotate-left" : "fa-calendar-check"}`} />
                                 <span>
-                                    {inProgress ? <><strong>Work in progress</strong> {inProgress.service} at {inProgress.mechanic}</>
+                                    {inProgress ? <><strong>{inProgress.status === "OnTheWay" ? "Your mechanic is on the way" : "Work in progress"}</strong> {inProgress.service} · {inProgress.mechanic}</>
                                         : needsAnswer ? <><strong>New time suggested</strong> {needsAnswer.mechanic} proposed {formatDate(needsAnswer.proposedDate)}, {formatTime(needsAnswer.proposedTime)}. Tap to respond.</>
                                             : <><strong>Next appointment</strong> {nextAppointment.service} at {nextAppointment.mechanic} · {formatDate(nextAppointment.confirmedDate)}, {formatTime(nextAppointment.confirmedTime)}</>}
                                 </span>

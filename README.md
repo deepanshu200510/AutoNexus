@@ -3,8 +3,8 @@
 A vehicle-assistance platform with three kinds of accounts:
 
 - **Drivers (customers)** manage vehicles, documents and reminders, book real garages, and raise SOS alerts.
-- **Garages (mechanics)** register, wait for approval, then manage requests, their schedule, services, hours, capacity and SOS calls.
-- **Admins** approve or reject garage registrations and manage users.
+- **Garages & mechanics** register as a garage (customers visit), an **individual mechanic who comes to the customer** (no shop needed), or both. While their registration is reviewed they can already set up services, hours and days off. Once approved they handle requests (with a map of where the customer is), their schedule, the jobs map, SOS calls, earnings and reviews, and can go online/offline with one click.
+- **Admins** run a control centre: live overview with charts, activity feed and a map of every provider, plus applications, garages & mechanics, all bookings, an SOS monitor, review moderation, users and announcements, with CSV export.
 
 ```
 AutoNexus/
@@ -51,10 +51,10 @@ npm run create-admin -- admin@yourmail.com "StrongPass123" "Your Name"
 
 ### (Optional) Demo garages
 ```bash
-npm run seed:demo                      # 6 approved garages around Chandigarh
+npm run seed:demo                      # 6 garages + 2 doorstep mechanics around Chandigarh
 npm run seed:demo -- 28.6139 77.2090   # ...or around any lat/lng (here: Delhi)
 ```
-They sign in as `demo.garage1@autonexus.app` … `demo.garage6@autonexus.app` with password `Demo@1234`.
+They sign in as `demo.garage1@autonexus.app` … `demo.garage8@autonexus.app` with password `Demo@1234`. Numbers 1–5 are garages, 6 is a garage that also comes to you, and 7–8 are individual mechanics who only come to the customer.
 
 ## 3. Run it
 
@@ -74,11 +74,12 @@ npm run dev
 - **Signup email check:** format, common typos ("gmial.com" → did you mean gmail.com?), a block-list of throwaway domains, a live **DNS MX lookup** to confirm the domain can receive mail, and a duplicate check while you type.
 - Changing your email (My Profile) asks for your current password. Blocking a user signs them out everywhere (token version bump). Auth routes are rate-limited.
 
-### Garage onboarding
-1. Sign up and choose **"I own a garage"** (or use *Register your garage* on the home page).
-2. Fill in the garage form: location pin on the map, services with prices and durations, weekly hours, capacity, and photos and documents (uploaded with **Multer**).
-3. The admin reviews it under **Admin → Applications** and approves it, or rejects it with a reason (the owner can fix and resubmit).
-4. Once approved, the garage appears on the customer map and the full portal unlocks. Admins can also suspend and reactivate garages.
+### Garage / mechanic onboarding
+1. Sign up and choose **"I run a garage"** (or use *Register your garage* on the home page).
+2. **How do you work?** Pick *I have a garage / workshop*, *I go to the customer*, or both. Doorstep mechanics set how far they travel (km) and a visit fee. Everyone picks the vehicle types they work on and their experience.
+3. Fill in the details, drop a pin (a garage's exact spot, or an individual's base area, which customers only see roughly), add services, and upload photos and proof documents (**Multer**).
+4. Straight after submitting, the full portal opens with a set-up checklist: services, hours, days off and capacity can all be done while waiting. Booking pages explain that they unlock on approval.
+5. The admin reviews it under **Admin → Applications** and approves it, or rejects it with a reason (the mechanic can fix and resubmit). Admins can also suspend and reactivate.
 
 ### Booking flow
 ```
@@ -88,12 +89,13 @@ Requested ──garage accepts──> Accepted ──start──> InProgress ─
     ├──no answer in 15 min──> Expired
     └──cancel (either side, before work starts)──> Cancelled
 ```
+- The customer chooses **Visit the garage** or **Come to me**. For doorstep jobs they pin their location on a map and add an address or landmark, and the server checks it's inside the mechanic's travel radius. The mechanic sees the customer on a map with the distance and a Google Maps directions button, and taps **I'm on my way** (status *On the way*) before starting.
 - The customer picks a free **slot** (the server computes them from hours, break, closures and **capacity**) and a timing preference:
   - **Exact time**, or
   - **Flexible ± 15–60 min** (slider). The garage then picks an exact start time inside that window.
 - Overlapping jobs beyond the garage's capacity are refused. Each vehicle can have only one active booking.
-- **Temporary closure** (with a reopen date) auto-rejects requests in that period and reopens by itself. **Permanent closure** removes the garage from the map.
-- Only customers with a **completed** booking can rate a garage, so ratings are real. Garages can reply to reviews.
+- **Online/offline switch** in every mechanic page header. **Temporary closure** (with a reopen date) auto-rejects requests in that period and reopens by itself. **Days off** block bookings on those dates. **Permanent closure** removes the garage from the map.
+- Only customers with a **completed** booking can rate a garage, so ratings are real. Garages can reply to reviews. Admins can hide fake or abusive reviews, and the rating is recalculated without them.
 
 ### SOS
 A new SOS alerts every approved garage within `SOS_RADIUS_KM` that accepts SOS calls. The **first garage to accept** is assigned (atomic update), and the customer sees its name and phone. The customer can mark the SOS resolved or cancel it.
@@ -107,9 +109,10 @@ Every status change creates an in-app notification (bell icon, with a link to th
 |---|---|
 | Public | `GET /health`, `GET /public/stats`, `POST /auth/check-email`, `POST /auth/signup`, `POST /auth/login`, `POST /contact-messages` |
 | Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `PATCH /auth/me/email`, `GET /notifications`, `PATCH /notifications/...` |
-| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
-| Mechanic | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability`, `GET /mechanic/dashboard`, `GET /mechanic/bookings?scope=`, `POST /mechanic/bookings/:id/accept·reject·propose·start·complete·cancel`, `GET /mechanic/customers`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
-| Admin | `GET /admin/stats`, `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/users?role&q`, `POST /admin/users/:id/block·unblock` |
+| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm&mode=workshop|doorstep`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
+| Mechanic (set-up, works while pending) | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PUT /mechanic/holidays`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability` (`untilReopened` = offline), `GET /mechanic/dashboard`, `GET /mechanic/earnings?days=` |
+| Mechanic (approved) | `GET /mechanic/bookings?scope=requests|upcoming|active|history`, `POST /mechanic/bookings/:id/accept·reject·propose·onway·start·complete·cancel`, `GET /mechanic/customers`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
+| Admin | `GET /admin/stats?days=` (KPIs, daily series, status breakdown, map points, activity feed), `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/bookings?status&mode&q&from&to`, `POST /admin/bookings/:id/cancel`, `GET /admin/sos?status=`, `POST /admin/sos/:id/resolve`, `GET /admin/reviews?filter&q`, `POST /admin/reviews/:id/hide·unhide`, `GET /admin/users?role&q&status`, `GET /admin/users/:id`, `POST /admin/users/:id/block·unblock`, `POST /admin/announce` |
 
 ## 6. Good to know
 - Map tiles and city search use **OpenStreetMap** (Leaflet + Nominatim), so they need internet access.

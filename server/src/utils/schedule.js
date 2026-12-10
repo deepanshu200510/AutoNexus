@@ -8,7 +8,7 @@ const env = require("../config/env");
 
 const OFFSET = env.businessUtcOffsetMinutes; // minutes east of UTC (IST = 330)
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const ACTIVE_JOB_STATUSES = ["Accepted", "InProgress"];
+const ACTIVE_JOB_STATUSES = ["Accepted", "OnTheWay", "InProgress"];
 
 const toMinutes = hhmm => {
     if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
@@ -39,8 +39,14 @@ function weekday(date) {
     return new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
 }
 
+function holidayOn(garage, date) {
+    return (garage.holidays || []).find(h => h.date === date) || null;
+}
+
 function hoursFor(garage, date) {
     const day = weekday(date);
+    const holiday = holidayOn(garage, date);
+    if (holiday) return { day, open: false, holiday: holiday.reason || "Day off" };
     return (garage.workingHours || []).find(h => h.day === day) || { day, open: false };
 }
 
@@ -79,11 +85,11 @@ function liveStatus(garage, now = new Date()) {
     const availability = effectiveAvailability(garage, now);
     const { date, minutes } = localNow(now);
     const today = hoursFor(garage, date);
-    const todayHours = today.open ? `${today.start}–${today.end}` : "Closed today";
+    const todayHours = today.open ? `${today.start}–${today.end}` : today.holiday ? `Day off: ${today.holiday}` : "Closed today";
 
     if (availability === "permanently_closed") return { state: "permanently_closed", open: false, label: "Permanently closed", todayHours };
     if (availability === "temporarily_closed") {
-        return { state: "temporarily_closed", open: false, label: garage.closedUntil ? "Temporarily closed" : "Temporarily closed", closedUntil: garage.closedUntil, todayHours };
+        return { state: "temporarily_closed", open: false, label: garage.closedUntil ? "Temporarily closed" : "Offline (not taking bookings)", closedUntil: garage.closedUntil, todayHours };
     }
     const openNow = withinHours(garage, date, minutes, 1);
     return { state: openNow ? "open" : "closed_now", open: openNow, label: openNow ? "Open now" : "Closed now", todayHours };
@@ -187,6 +193,7 @@ module.exports = {
     toDate,
     localNow,
     hoursFor,
+    holidayOn,
     withinHours,
     closedByOwner,
     effectiveAvailability,

@@ -13,7 +13,7 @@ import Sos from "./pages/Sos";
 import Assistant from "./pages/Assistant";
 import Profile from "./pages/Profile";
 // Mechanic area
-import MechanicArea, { ApprovedOnly } from "./pages/mechanic/MechanicArea";
+import MechanicArea, { ApprovedOnly, HasGarage } from "./pages/mechanic/MechanicArea";
 import MechanicHome from "./pages/mechanic/MechanicHome";
 import Requests from "./pages/mechanic/Requests";
 import Schedule from "./pages/mechanic/Schedule";
@@ -22,11 +22,15 @@ import Services from "./pages/mechanic/Services";
 import Availability from "./pages/mechanic/Availability";
 import { Customers, Reviews } from "./pages/mechanic/CustomersReviews";
 import GarageProfile from "./pages/mechanic/GarageProfile";
+import JobsMap from "./pages/mechanic/JobsMap";
+import Earnings from "./pages/mechanic/Earnings";
 // Admin area
 import AdminArea from "./pages/admin/AdminArea";
 import { AdminGarages, AdminOverview, AdminUsers } from "./pages/admin/AdminPages";
+import { AdminAnnounce, AdminBookings, AdminReviews, AdminSos } from "./pages/admin/AdminTools";
 
-const approved = element => <ApprovedOnly>{element}</ApprovedOnly>;
+const approved = (element, title, icon) => <ApprovedOnly title={title} icon={icon}>{element}</ApprovedOnly>;
+const setup = element => <HasGarage>{element}</HasGarage>;
 
 export default function App() {
     return (
@@ -52,14 +56,16 @@ export default function App() {
             {/* Mechanic */}
             <Route path="/mechanic" element={<MechanicArea />}>
                 <Route index element={<MechanicHome />} />
-                <Route path="requests" element={approved(<Requests />)} />
-                <Route path="schedule" element={approved(<Schedule />)} />
-                <Route path="sos" element={approved(<SosAlerts />)} />
-                <Route path="services" element={approved(<Services />)} />
-                <Route path="availability" element={approved(<Availability />)} />
-                <Route path="customers" element={approved(<Customers />)} />
-                <Route path="reviews" element={approved(<Reviews />)} />
-                <Route path="profile" element={approved(<GarageProfile />)} />
+                <Route path="requests" element={approved(<Requests />, "Requests", "fa-inbox")} />
+                <Route path="schedule" element={approved(<Schedule />, "Schedule", "fa-calendar-check")} />
+                <Route path="map" element={approved(<JobsMap />, "Jobs map", "fa-map-location-dot")} />
+                <Route path="sos" element={approved(<SosAlerts />, "SOS alerts", "fa-triangle-exclamation")} />
+                <Route path="customers" element={approved(<Customers />, "Customers", "fa-users")} />
+                <Route path="reviews" element={approved(<Reviews />, "Reviews", "fa-star")} />
+                <Route path="services" element={setup(<Services />)} />
+                <Route path="availability" element={setup(<Availability />)} />
+                <Route path="earnings" element={setup(<Earnings />)} />
+                <Route path="profile" element={setup(<GarageProfile />)} />
             </Route>
 
             {/* Admin */}
@@ -68,6 +74,10 @@ export default function App() {
                 <Route path="applications" element={<AdminGarages queue />} />
                 <Route path="garages" element={<AdminGarages />} />
                 <Route path="users" element={<AdminUsers />} />
+                <Route path="bookings" element={<AdminBookings />} />
+                <Route path="sos" element={<AdminSos />} />
+                <Route path="reviews" element={<AdminReviews />} />
+                <Route path="announce" element={<AdminAnnounce />} />
             </Route>
 
             {/* Old .html URLs keep working */}

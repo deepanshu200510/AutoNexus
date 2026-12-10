@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createMap, divIcon, L } from "../lib/map";
+import { createMap, destroyMap, divIcon, L } from "../lib/map";
 import { getUserLocation, INDIA_CENTER } from "../lib/location";
 import { api } from "../api/client";
 
@@ -7,7 +7,7 @@ import { api } from "../api/client";
  * Click (or drag the pin) to set a location. Calls onChange({ lat, lng, address?, city? });
  * the address comes from OpenStreetMap's reverse-geocoding API via our server.
  */
-export default function MapPicker({ lat, lng, onChange, height = 300 }) {
+export default function MapPicker({ lat, lng, onChange, height = 300, hint = "Click on the map to drop a pin on your garage." }) {
     const element = useRef(null);
     const mapRef = useRef(null);
     const marker = useRef(null);
@@ -50,7 +50,7 @@ export default function MapPicker({ lat, lng, onChange, height = 300 }) {
         return () => {
             mapRef.current = null;
             marker.current = null;
-            map.remove();
+            destroyMap(map);
         };
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -66,7 +66,7 @@ export default function MapPicker({ lat, lng, onChange, height = 300 }) {
             <div className="pt-map" ref={element} style={{ height }} />
             <div className="pt-row mt-1">
                 <button type="button" className="pt-btn sm" onClick={useMine}><i className="fas fa-crosshairs" /> Use my current location</button>
-                <span className="pt-help">{status || (Number.isFinite(lat) ? `Pin: ${lat.toFixed(5)}, ${lng.toFixed(5)} — drag it to adjust.` : "Click on the map to drop a pin on your garage.")}</span>
+                <span className="pt-help">{status || (Number.isFinite(lat) ? `Pin: ${lat.toFixed(5)}, ${lng.toFixed(5)} — drag it to adjust.` : hint)}</span>
             </div>
         </div>
     );

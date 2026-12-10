@@ -12,6 +12,17 @@ async function migrate() {
     await Booking.collection.updateMany({ status: "Confirmed" }, { $set: { status: "Accepted" } });
     await Booking.collection.updateMany({ status: "Pending" }, { $set: { status: "Requested" } });
     await SosEvent.collection.updateMany({ status: "Active" }, { $set: { status: "Searching" } });
+    // v2 bookings were made with demo garages that no longer exist (no "garage" field), so they can
+    // never be accepted or completed. Close any that are still open so they don't block new bookings.
+    await Booking.collection.updateMany(
+        { garage: { $in: [null] }, status: { $in: ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"] } },
+        { $set: { status: "Cancelled", cancelledBy: "system", cancelReason: "Booked with a demo garage in the old version of AutoNexus." } }
+    );
+    // Old SOS requests had no garage dispatch, so close any still open.
+    await SosEvent.collection.updateMany(
+        { assignedGarage: { $in: [null] }, notifiedGarages: { $exists: false }, status: { $in: ["Searching", "Assigned"] } },
+        { $set: { status: "Resolved", resolvedBy: "system", resolvedAt: new Date() } }
+    );
     // Accounts created before email verification existed are treated as verified customers.
     await User.collection.updateMany({ emailVerified: { $exists: false } }, { $set: { emailVerified: true, role: "customer", hasPassword: true } });
     // Email codes were removed: any sign-up still waiting for a code becomes a normal account,

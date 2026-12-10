@@ -68,6 +68,15 @@ adminRouter.post("/garages/:id/reactivate", admin.reactivate);
 adminRouter.get("/users", admin.listUsers);
 adminRouter.post("/users/:id/block", admin.blockUser);
 adminRouter.post("/users/:id/unblock", admin.unblockUser);
+adminRouter.get("/users/:id", admin.getUser);
+adminRouter.get("/bookings", admin.listBookings);
+adminRouter.post("/bookings/:id/cancel", admin.cancelBooking);
+adminRouter.get("/sos", admin.listSos);
+adminRouter.post("/sos/:id/resolve", admin.resolveSos);
+adminRouter.get("/reviews", admin.listReviews);
+adminRouter.post("/reviews/:id/hide", admin.hideReview);
+adminRouter.post("/reviews/:id/unhide", admin.unhideReview);
+adminRouter.post("/announce", admin.announce);
 router.use("/admin", adminRouter);
 
 /* =========================================================
@@ -81,16 +90,21 @@ mech.post("/garage", garageUpload, garage.apply);
 mech.put("/garage", garageUpload, garage.updateGarage);
 mech.get("/garage/files/:fileId", garage.garageFile);
 mech.delete("/garage/files/:fileId", garage.removeGarageFile);
-// Running the garage (approved only)
-mech.use(garage.requireApproved);
+// Setting up (works while the registration is pending, so everything is ready on approval)
+mech.use(garage.requireGarage);
 mech.get("/dashboard", garage.dashboard);
 mech.post("/services", garage.addService);
 mech.put("/services/:serviceId", garage.updateService);
 mech.delete("/services/:serviceId", garage.removeService);
 mech.put("/hours", garage.updateHours);
+mech.put("/holidays", garage.updateHolidays);
 mech.patch("/settings", garage.updateSettings);
 mech.patch("/availability", garage.updateAvailability);
+mech.get("/earnings", garage.earnings);
+// Taking bookings and SOS calls (approved only)
+mech.use(garage.requireApproved);
 mech.get("/bookings", garage.listBookings);
+mech.post("/bookings/:id/onway", garage.onTheWay);
 mech.post("/bookings/:id/accept", garage.accept);
 mech.post("/bookings/:id/reject", garage.reject);
 mech.post("/bookings/:id/propose", garage.propose);

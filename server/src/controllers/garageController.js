@@ -13,14 +13,27 @@ const { notify } = require("../utils/notify");
 const { expireStaleBookings, refreshGarageRating, when } = require("../utils/bookingFlow");
 const schedule = require("../utils/schedule");
 const { isDateString, isTimeString } = require("../utils/dates");
+const env = require("../config/env");
 
-const PROFILE_FIELDS = ["garageName", "ownerName", "phone", "description", "address", "city", "lat", "lng"];
+const PROFILE_FIELDS = ["garageName", "ownerName", "phone", "description", "address", "city", "lat", "lng",
+    "offersWorkshop", "offersDoorstep", "serviceRadiusKm", "doorstepFee", "experienceYears", "vehicleTypes"];
+
+const toBool = v => v === true || v === "true" || v === "1" || v === 1 || v === "on";
 
 function cleanProfile(body) {
     const data = pick(body, PROFILE_FIELDS);
-    ["lat", "lng"].forEach(key => {
+    ["lat", "lng", "serviceRadiusKm", "doorstepFee", "experienceYears"].forEach(key => {
         if (key in data) data[key] = data[key] === "" ? undefined : Number(data[key]);
     });
+    ["offersWorkshop", "offersDoorstep"].forEach(key => key in data && (data[key] = toBool(data[key])));
+    if ("vehicleTypes" in data) {
+        let list = data.vehicleTypes;
+        if (typeof list === "string") {
+            try { list = JSON.parse(list); } catch { list = list.split(","); }
+        }
+        data.vehicleTypes = (Array.isArray(list) ? list : []).map(v => String(v).trim()).filter(v => ["car", "bike", "commercial"].includes(v));
+        if (!data.vehicleTypes.length) throw new ApiError(400, "Choose at least one vehicle type you work on.");
+    }
     Object.keys(data).forEach(key => typeof data[key] === "string" && (data[key] = data[key].trim()));
     return data;
 }
@@ -52,7 +65,15 @@ const loadGarage = asyncHandler(async (req, res, next) => {
     next();
 });
 
-// Running-the-garage routes need an APPROVED garage.
+// Setting up (services, hours, status, holidays) works as soon as an application exists, so a
+// mechanic can get everything ready while waiting for approval. Suspended accounts can't.
+function requireGarage(req, res, next) {
+    if (!req.garage) return next(new ApiError(403, "Submit your registration first.", { code: "NO_GARAGE" }));
+    if (req.garage.approvalStatus === "suspended") return next(new ApiError(403, "Your account is suspended.", { code: "GARAGE_SUSPENDED" }));
+    next();
+}
+
+// Taking bookings and SOS calls needs an APPROVED garage.
 function requireApproved(req, res, next) {
     if (!req.garage) return next(new ApiError(403, "Submit your garage application first.", { code: "NO_GARAGE" }));
     if (req.garage.approvalStatus !== "approved") {
@@ -87,6 +108,7 @@ exports.apply = asyncHandler(async (req, res) => {
             approvalStatus: "pending",
             submittedAt: new Date()
         });
+        if (!garage.offersWorkshop) garage.capacity = 1; // someone working alone takes one job at a time (they can change it)
         await garage.save();
         if (!req.user.phone && garage.phone) {
             req.user.phone = garage.phone;
@@ -110,7 +132,7 @@ exports.updateGarage = asyncHandler(async (req, res) => {
 
         garage.set(cleanProfile(req.body));
         const services = parseServices(req.body.services);
-        if (services && garage.approvalStatus !== "approved") garage.services = services.map(cleanService);
+        if (services && !["approved"].includes(garage.approvalStatus) && !garage.services.length) garage.services = services.map(cleanService);
 
         const photos = (req.files && req.files.photos) || [];
         const documents = (req.files && req.files.documents) || [];
@@ -221,12 +243,14 @@ exports.updateHours = asyncHandler(async (req, res) => {
     res.json({ message: "Working hours saved.", garage: req.garage });
 });
 
-// PATCH /api/mechanic/settings   body: { capacity?, acceptsSos? }
+// PATCH /api/mechanic/settings   body: { capacity?, acceptsSos?, offersWorkshop?, offersDoorstep?, serviceRadiusKm?, doorstepFee?, vehicleTypes?, experienceYears? }
 exports.updateSettings = asyncHandler(async (req, res) => {
     const data = pick(req.body, ["capacity", "acceptsSos"]);
     if ("capacity" in data) data.capacity = Number(data.capacity);
     if ("acceptsSos" in data) data.acceptsSos = Boolean(data.acceptsSos);
-    req.garage.set(data);
+    // Service area: workshop and/or doorstep, how far you travel, visit fee.
+    const area = cleanProfile(pick(req.body, ["offersWorkshop", "offersDoorstep", "serviceRadiusKm", "doorstepFee", "vehicleTypes", "experienceYears"]));
+    req.garage.set({ ...data, ...area });
     await req.garage.save();
     res.json({ message: "Settings saved.", garage: req.garage });
 });
@@ -238,7 +262,7 @@ exports.updateAvailability = asyncHandler(async (req, res) => {
 
     const garage = req.garage;
     let closedUntil = null;
-    if (availability === "temporarily_closed") {
+    if (availability === "temporarily_closed" && !req.body.untilReopened) {
         closedUntil = req.body.closedUntil ? new Date(req.body.closedUntil) : null;
         if (!closedUntil || Number.isNaN(closedUntil.getTime()) || closedUntil <= new Date()) {
             throw new ApiError(400, "Choose when you'll reopen (a future date and time).");
@@ -253,7 +277,7 @@ exports.updateAvailability = asyncHandler(async (req, res) => {
         const active = await Booking.find({ garage: garage._id, status: { $in: ["Requested", "TimeProposed", "Accepted"] } });
         for (const b of active) {
             const at = schedule.toDate(b.confirmedDate || b.date, b.confirmedTime || b.time);
-            const insideClosure = availability === "permanently_closed" || at < closedUntil;
+            const insideClosure = availability === "permanently_closed" || !closedUntil || at < closedUntil;
             if (!insideClosure) continue;
             affected += 1;
             if (b.status === "Accepted" && availability === "temporarily_closed") continue; // mechanic decides
@@ -268,7 +292,7 @@ exports.updateAvailability = asyncHandler(async (req, res) => {
     }
 
     res.json({
-        message: availability === "open" ? "Garage is open." : availability === "permanently_closed" ? "Garage closed permanently." : "Garage temporarily closed.",
+        message: availability === "open" ? "You're online and taking bookings." : availability === "permanently_closed" ? "Closed permanently." : closedUntil ? "Temporarily closed." : "You're offline. Customers can't book you until you go online.",
         affected,
         garage
     });
@@ -296,10 +320,10 @@ exports.dashboard = asyncHandler(async (req, res) => {
 
     const requests = bookings.filter(b => ["Requested"].includes(b.status));
     const today = bookings
-        .filter(b => ["Accepted", "InProgress"].includes(b.status) && (b.confirmedDate || b.date) === date)
+        .filter(b => ["Accepted", "OnTheWay", "InProgress"].includes(b.status) && (b.confirmedDate || b.date) === date)
         .sort((a, b) => (a.confirmedTime || a.time).localeCompare(b.confirmedTime || b.time));
     const busyNow = bookings.filter(b => {
-        if (b.status === "InProgress") return true;
+        if (b.status === "InProgress" || b.status === "OnTheWay") return true;
         if (b.status !== "Accepted" || (b.confirmedDate || b.date) !== date) return false;
         const start = schedule.toMinutes(b.confirmedTime || b.time);
         return start <= minutes && minutes < start + (b.durationMins || 60);
@@ -315,7 +339,7 @@ exports.dashboard = asyncHandler(async (req, res) => {
             newRequests: requests.length,
             todayJobs: today.length,
             inProgress: bookings.filter(b => b.status === "InProgress").length,
-            upcoming: bookings.filter(b => b.status === "Accepted").length,
+            upcoming: bookings.filter(b => ["Accepted", "OnTheWay"].includes(b.status)).length,
             busyNow,
             capacity: garage.capacity,
             earnings: { today: sum(startOf("day")), week: sum(startOf("week")), month: sum(startOf("month")), total: completed.reduce((s, b) => s + (b.amount || 0), 0) },
@@ -335,7 +359,8 @@ exports.listBookings = asyncHandler(async (req, res) => {
     await expireStaleBookings();
     const scopes = {
         requests: ["Requested", "TimeProposed"],
-        upcoming: ["Accepted", "InProgress"],
+        upcoming: ["Accepted", "OnTheWay", "InProgress"],
+        active: ["Requested", "TimeProposed", "Accepted", "OnTheWay", "InProgress"],
         history: ["Completed", "Rejected", "Expired", "Cancelled"]
     };
     const filter = { garage: req.garage._id };
@@ -419,10 +444,22 @@ exports.propose = asyncHandler(async (req, res) => {
     res.json({ message: "New time sent to the customer.", booking });
 });
 
+// POST /api/mechanic/bookings/:id/onway   (doorstep jobs: tell the customer you're coming)
+exports.onTheWay = asyncHandler(async (req, res) => {
+    const booking = await findGarageBooking(req);
+    if (booking.serviceMode !== "doorstep") throw new ApiError(400, "Only doorstep jobs have an \"on the way\" step.");
+    if (booking.status !== "Accepted") throw new ApiError(400, "Only accepted bookings can be marked on the way.");
+    booking.set({ status: "OnTheWay", onTheWayAt: new Date() });
+    booking.log("OnTheWay", "mechanic", "Mechanic is on the way");
+    await booking.save();
+    await notify(booking.user, { type: "Booking", title: `${req.garage.garageName} is on the way 🚗`, detail: `Your mechanic is heading to ${booking.serviceLocation ? booking.serviceLocation.address : "your location"}. Keep your phone handy.`, link: "/profile", email: true });
+    res.json({ message: "Customer told you're on the way.", booking });
+});
+
 // POST /api/mechanic/bookings/:id/start
 exports.start = asyncHandler(async (req, res) => {
     const booking = await findGarageBooking(req);
-    if (booking.status !== "Accepted") throw new ApiError(400, "Only accepted bookings can be started.");
+    if (!["Accepted", "OnTheWay"].includes(booking.status)) throw new ApiError(400, "Only accepted bookings can be started.");
     booking.set({ status: "InProgress", startedAt: new Date() });
     booking.log("InProgress", "mechanic", "Work started");
     await booking.save();
@@ -453,7 +490,7 @@ exports.complete = asyncHandler(async (req, res) => {
 // POST /api/mechanic/bookings/:id/cancel   body: { reason }
 exports.cancel = asyncHandler(async (req, res) => {
     const booking = await findGarageBooking(req);
-    if (!["Accepted", "TimeProposed"].includes(booking.status)) throw new ApiError(400, "This booking can't be cancelled now.");
+    if (!["Accepted", "TimeProposed", "OnTheWay"].includes(booking.status)) throw new ApiError(400, "This booking can't be cancelled now.");
     const reason = String(req.body.reason || "").trim();
     if (!reason) throw new ApiError(400, "Please tell the customer why.");
     booking.set({ status: "Cancelled", cancelledBy: "mechanic", cancelReason: reason.slice(0, 300) });
@@ -467,7 +504,7 @@ exports.cancel = asyncHandler(async (req, res) => {
 
 // GET /api/mechanic/customers
 exports.customers = asyncHandler(async (req, res) => {
-    const bookings = await Booking.find({ garage: req.garage._id, status: { $in: ["Accepted", "InProgress", "Completed"] } }).sort({ createdAt: -1 });
+    const bookings = await Booking.find({ garage: req.garage._id, status: { $in: ["Accepted", "OnTheWay", "InProgress", "Completed"] } }).sort({ createdAt: -1 });
     const map = new Map();
     bookings.forEach(b => {
         const key = String(b.user);
@@ -503,6 +540,78 @@ exports.replyReview = asyncHandler(async (req, res) => {
     res.json({ message: "Reply posted.", booking });
 });
 
+/* ---------------- Holidays ---------------- */
+
+// PUT /api/mechanic/holidays   body: { holidays: [{ date, reason }] }
+exports.updateHolidays = asyncHandler(async (req, res) => {
+    const list = Array.isArray(req.body.holidays) ? req.body.holidays : null;
+    if (!list) throw new ApiError(400, "Send a list of days off.");
+    const today = schedule.localNow().date;
+    const clean = [];
+    const seen = new Set();
+    for (const h of list) {
+        const date = String(h.date || "");
+        if (!isDateString(date)) throw new ApiError(400, "Each day off needs a valid date.");
+        if (date < today || seen.has(date)) continue; // past days and duplicates are dropped
+        seen.add(date);
+        clean.push({ date, reason: String(h.reason || "").trim().slice(0, 80) });
+    }
+    if (clean.length > 60) throw new ApiError(400, "You can plan up to 60 days off at a time.");
+    req.garage.holidays = clean.sort((a, b) => a.date.localeCompare(b.date));
+    await req.garage.save();
+
+    // Pending requests on a day off are declined automatically (accepted jobs are left to the mechanic).
+    const pending = await Booking.find({ garage: req.garage._id, status: { $in: ["Requested", "TimeProposed"] }, date: { $in: [...seen] } });
+    for (const b of pending) {
+        b.set({ status: "Rejected", rejectionReason: "The mechanic is off on that day.", expiresAt: null });
+        b.log("Rejected", "mechanic", "Day off");
+        await b.save();
+        await notify(b.user, { type: "Booking", title: `${req.garage.garageName} is off on that day`, detail: "Your request was declined automatically. Try another date.", link: "/mechanics", email: true });
+    }
+    const clashes = await Booking.countDocuments({ garage: req.garage._id, status: { $in: ["Accepted", "OnTheWay"] }, confirmedDate: { $in: [...seen] } });
+    res.json({ message: "Days off saved.", garage: req.garage, declined: pending.length, acceptedOnDaysOff: clashes });
+});
+
+/* ---------------- Earnings ---------------- */
+
+// GET /api/mechanic/earnings?days=30
+exports.earnings = asyncHandler(async (req, res) => {
+    const days = Math.min(Math.max(Number(req.query.days) || 30, 7), 365);
+    const { date: today } = schedule.localNow();
+    const since = new Date(schedule.toDate(today, "00:00").getTime() - (days - 1) * 86400000);
+    const done = await Booking.find({ garage: req.garage._id, status: "Completed", completedAt: { $gte: since } }).sort({ completedAt: 1 });
+    const localDay = d => new Date(d.getTime() + env.businessUtcOffsetMinutes * 60000).toISOString().slice(0, 10);
+
+    const series = [];
+    for (let i = 0; i < days; i++) {
+        const day = new Date(since.getTime() + i * 86400000 + env.businessUtcOffsetMinutes * 60000).toISOString().slice(0, 10);
+        series.push({ date: day, amount: 0, jobs: 0 });
+    }
+    const byDay = new Map(series.map(r => [r.date, r]));
+    const byService = new Map();
+    let doorstep = 0;
+    done.forEach(b => {
+        const row = byDay.get(localDay(b.completedAt));
+        if (row) { row.amount += b.amount || 0; row.jobs += 1; }
+        const svc = byService.get(b.service) || { service: b.service, amount: 0, jobs: 0 };
+        svc.amount += b.amount || 0; svc.jobs += 1;
+        byService.set(b.service, svc);
+        if (b.serviceMode === "doorstep") doorstep += 1;
+    });
+    const total = done.reduce((sum, b) => sum + (b.amount || 0), 0);
+    res.json({
+        days,
+        total,
+        jobs: done.length,
+        average: done.length ? Math.round(total / done.length) : 0,
+        doorstepJobs: doorstep,
+        series,
+        byService: [...byService.values()].sort((a, b) => b.amount - a.amount),
+        recent: done.slice(-10).reverse().map(b => ({ id: b.id, date: b.completedAt, customer: b.customerName, service: b.service, amount: b.amount, mode: b.serviceMode }))
+    });
+});
+
 exports.loadGarage = loadGarage;
+exports.requireGarage = requireGarage;
 exports.requireApproved = requireApproved;
 exports.refreshGarageRating = refreshGarageRating;

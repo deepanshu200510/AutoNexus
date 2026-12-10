@@ -26,6 +26,17 @@ function readTimePrefs(body) {
     return { date, time, timeMode, flexMinutes };
 }
 
+function readPoint(raw, { required = false, label = "location" } = {}) {
+    if (!raw || raw.lat === undefined || raw.lng === undefined || raw.lat === "" || raw.lng === "") {
+        if (required) throw new ApiError(400, `Please share your ${label} so the mechanic knows where to come.`);
+        return null;
+    }
+    const lat = Number(raw.lat);
+    const lng = Number(raw.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new ApiError(400, `That ${label} isn't valid.`);
+    return { lat, lng, address: String(raw.address || "").trim().slice(0, 200) };
+}
+
 async function findOwned(userId, id) {
     const booking = await Booking.findOne({ _id: id, user: userId });
     if (!booking) throw new ApiError(404, "Booking not found.");
@@ -58,7 +69,8 @@ exports.list = asyncHandler(async (req, res) => {
     res.json({ bookings });
 });
 
-// POST /api/bookings   body: { garage, serviceId, vehicle, date, time, timeMode, flexMinutes, notes }
+// POST /api/bookings   body: { garage, serviceId, vehicle, date, time, timeMode, flexMinutes, notes,
+//                              serviceMode: "workshop"|"doorstep", serviceLocation?: {lat,lng,address}, customerLocation?: {lat,lng} }
 exports.create = asyncHandler(async (req, res) => {
     const garage = await Garage.findOne({ _id: req.body.garage || req.body.mechanicId, approvalStatus: "approved" });
     if (!garage) throw new ApiError(404, "This garage isn't available for booking.");
@@ -70,9 +82,27 @@ exports.create = asyncHandler(async (req, res) => {
     const prefs = readTimePrefs(req.body);
 
     // Max one active booking per vehicle.
-    const clash = await Booking.findOne({ user: req.user._id, vehicle: vehicleDoc._id, status: { $in: Booking.ACTIVE_STATUSES } });
+    const clash = await Booking.findOne({ user: req.user._id, vehicle: vehicleDoc._id, garage: { $ne: null }, status: { $in: Booking.ACTIVE_STATUSES } });
     if (clash) {
         throw new ApiError(409, `${vehicleDoc.name} already has an active booking with ${clash.mechanic}. Cancel or finish it first.`, { code: "VEHICLE_BUSY" });
+    }
+
+    // Where the work happens.
+    const serviceMode = req.body.serviceMode === "doorstep" ? "doorstep" : "workshop";
+    let serviceLocation = null;
+    let customerLocation = readPoint(req.body.customerLocation);
+    if (serviceMode === "doorstep") {
+        if (!garage.offersDoorstep) throw new ApiError(400, `${garage.garageName} doesn't offer doorstep service. Choose "Visit the garage".`);
+        serviceLocation = readPoint(req.body.serviceLocation, { required: true, label: "location" });
+        if (!serviceLocation.address) throw new ApiError(400, "Add an address or landmark so the mechanic can find you.");
+        customerLocation = customerLocation || { lat: serviceLocation.lat, lng: serviceLocation.lng, address: serviceLocation.address };
+    } else if (!garage.offersWorkshop) {
+        throw new ApiError(400, `${garage.garageName} only works at your location. Choose "Come to me".`);
+    }
+    const from = serviceLocation || customerLocation;
+    const distanceKm = from ? Math.round(schedule.distanceKm(garage.lat, garage.lng, from.lat, from.lng) * 10) / 10 : null;
+    if (serviceMode === "doorstep" && distanceKm > garage.serviceRadiusKm) {
+        throw new ApiError(400, `That's ${distanceKm} km away. ${garage.garageName} travels up to ${garage.serviceRadiusKm} km.`);
     }
 
     await assertBookable(garage, prefs, service.durationMins);
@@ -95,6 +125,11 @@ exports.create = asyncHandler(async (req, res) => {
         customerName: req.user.name,
         customerPhone: req.user.phone,
         ...prefs,
+        serviceMode,
+        serviceLocation,
+        customerLocation,
+        distanceKm,
+        doorstepFee: serviceMode === "doorstep" ? garage.doorstepFee : 0,
         notes: String(req.body.notes || "").slice(0, 1000),
         status: "Requested",
         expiresAt: new Date(Date.now() + env.requestTimeoutMinutes * 60000)
@@ -104,8 +139,8 @@ exports.create = asyncHandler(async (req, res) => {
 
     await notify(garage.user, {
         type: "Booking",
-        title: `New request: ${service.name}`,
-        detail: `${req.user.name} • ${vehicleDoc.label} • ${when(prefs.date, prefs.time)}${prefs.timeMode === "flexible" ? ` (±${prefs.flexMinutes} min)` : ""}. Respond within ${env.requestTimeoutMinutes} minutes.`,
+        title: `New ${serviceMode === "doorstep" ? "doorstep " : ""}request: ${service.name}`,
+        detail: `${req.user.name} • ${vehicleDoc.label} • ${when(prefs.date, prefs.time)}${prefs.timeMode === "flexible" ? ` (±${prefs.flexMinutes} min)` : ""}${distanceKm !== null ? ` • ${distanceKm} km away` : ""}. Respond within ${env.requestTimeoutMinutes} minutes.`,
         link: "/mechanic/requests"
     });
 
@@ -155,7 +190,7 @@ exports.respondToProposal = asyncHandler(async (req, res) => {
 // POST /api/bookings/:id/cancel   body: { reason? }  (before work starts)
 exports.cancel = asyncHandler(async (req, res) => {
     const booking = await findOwned(req.user._id, req.params.id);
-    if (!["Requested", "TimeProposed", "Accepted"].includes(booking.status)) {
+    if (!["Requested", "TimeProposed", "Accepted", "OnTheWay"].includes(booking.status)) {
         throw new ApiError(400, booking.status === "InProgress" ? "Work has already started, so this booking can't be cancelled." : "This booking can't be cancelled.");
     }
     const reason = String(req.body.reason || "").trim().slice(0, 300);

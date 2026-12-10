@@ -54,7 +54,7 @@ async function expireStaleBookings() {
 
 /** Recalculates a garage's average rating from its reviewed bookings. */
 async function refreshGarageRating(garageId) {
-    const rated = await Booking.find({ garage: garageId, status: "Completed", rating: { $ne: null } }).select("rating");
+    const rated = await Booking.find({ garage: garageId, status: "Completed", rating: { $ne: null }, "review.hidden": { $ne: true } }).select("rating");
     const total = rated.reduce((sum, b) => sum + b.rating, 0);
     const avg = rated.length ? total / rated.length : 0;
     await Garage.updateOne({ _id: garageId }, { $set: { ratingAvg: Math.round(avg * 10) / 10, ratingCount: rated.length } });

@@ -161,6 +161,7 @@ html.light {
 .an-status-timeproposed { background: rgba(167, 139, 250, .16); color: #b9a3ff; }
 .an-status-accepted, .an-status-approved, .an-status-assigned, .an-status-open { background: rgba(108, 174, 255, .15); color: #7db7ff; }
 .an-status-inprogress { background: rgba(200, 169, 106, .18); color: #e2c487; }
+.an-status-ontheway { background: rgba(167, 139, 250, .16); color: #c3b0ff; }
 .an-status-completed, .an-status-resolved, .an-status-active { background: rgba(36, 199, 162, .15); color: #37d3ae; }
 .an-status-rejected, .an-status-cancelled, .an-status-suspended, .an-status-blocked, .an-status-permanently_closed { background: rgba(239, 91, 91, .14); color: #f17b7b; }
 .an-status-expired, .an-status-temporarily_closed, .an-status-closed_now { background: rgba(154, 163, 178, .16); color: #b3bccb; }
@@ -169,6 +170,7 @@ html.light .an-status-requested, html.light .an-status-pending, html.light .an-s
 html.light .an-status-timeproposed { color: #5b3fc4; background: rgba(110, 80, 220, .12); }
 html.light .an-status-accepted, html.light .an-status-approved, html.light .an-status-assigned, html.light .an-status-open { color: #1d5fb8; background: rgba(40, 110, 210, .12); }
 html.light .an-status-inprogress { color: #7a5a1c; background: rgba(139, 107, 46, .14); }
+html.light .an-status-ontheway { color: #5b3fc4; background: rgba(110, 80, 220, .12); }
 html.light .an-status-completed, html.light .an-status-resolved, html.light .an-status-active { color: #0b7f66; background: rgba(11, 127, 102, .12); }
 html.light .an-status-rejected, html.light .an-status-cancelled, html.light .an-status-suspended, html.light .an-status-blocked, html.light .an-status-permanently_closed { color: #b42d2d; background: rgba(201, 58, 58, .1); }
 
@@ -285,7 +287,7 @@ a.outline-btn { display: inline-flex; align-items: center; gap: 8px; text-decora
 .an-input-with-action input { flex: 1; opacity: .8; }
 .an-input-with-action small { color: var(--an-soft); white-space: nowrap; }
 .an-input-with-action .outline-btn { white-space: nowrap; }
-.an-link-btn { margin-top: 10px; width: 100%; }
+.outline-btn.an-link-btn { margin-top: 10px; width: 100%; }
 .an-row-attention td { background: rgba(167, 139, 250, .07); }
 .an-nudge { display: block; margin-top: 4px; font-size: 11px; color: var(--an-accent); font-weight: 600; }
 .avatar-large img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
@@ -333,3 +335,65 @@ html.light #assistanceStatus.assist-searching { color: #946200; }
 }
 .an-callout .an-inline-actions .save-btn, .an-callout .an-inline-actions .outline-btn { width: auto; flex: 1 1 160px; margin-top: 0; }
 .an-inline-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.an-nearest { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; align-items: center; font-size: 13px; line-height: 1.5; color: var(--an-ink); }
+.an-nearest strong { color: var(--an-accent); }
+.an-nearest .action-btn { padding: 9px 16px; font-size: 12px; }
+
+/* Flexible-time boxes (replaces the old slider) */
+.an-flex-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.an-flex-hint { font-size: 12px; color: var(--an-soft); }
+.an-flex-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.an-flex-box {
+    display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--an-line); background: var(--an-surface); color: var(--an-ink); font: inherit; transition: border-color .2s, background .2s, transform .15s;
+}
+.an-flex-box strong { font-size: 13px; }
+.an-flex-box small { font-size: 10.5px; color: var(--an-soft); white-space: nowrap; }
+.an-flex-box:hover { border-color: var(--an-accent); transform: translateY(-1px); }
+.an-flex-box.selected { background: var(--an-accent); border-color: var(--an-accent); color: #111; }
+.an-flex-box.selected small { color: rgba(17, 17, 17, .75); }
+html.light .an-flex-box.selected { color: #fff; }
+html.light .an-flex-box.selected small { color: rgba(255, 255, 255, .85); }
+@media (max-width: 480px) { .an-flex-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* "My Bookings" on the Find Mechanics page */
+.an-my-bookings { margin-top: 22px; }
+.an-my-bookings-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.an-my-bookings-head h2 { font-size: 16px; margin-top: 4px; }
+.an-my-bookings-empty { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
+.an-booking-rows { display: flex; flex-direction: column; gap: 10px; }
+.an-booking-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center;
+    padding: 12px 14px; border-radius: 14px; border: 1px solid var(--an-line); background: var(--an-surface);
+}
+.an-booking-row.attention { border-color: rgba(167, 139, 250, .45); background: rgba(167, 139, 250, .07); }
+.an-booking-icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(200, 169, 106, .12); color: var(--an-accent); }
+.an-booking-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.an-booking-main strong { font-size: 13px; color: var(--an-ink); }
+.an-booking-main span { font-size: 11px; color: var(--an-soft); }
+.an-booking-main .an-booking-note { color: #b9a3ff; font-weight: 600; }
+html.light .an-booking-main .an-booking-note { color: #5b3fc4; }
+.an-booking-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 11px; }
+.an-booking-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.an-booking-actions .action-btn { padding: 7px 12px; font-size: 11px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 900px) {
+    .an-booking-row { grid-template-columns: auto minmax(0, 1fr); }
+    .an-booking-side { align-items: flex-start; flex-direction: row; grid-column: 2; }
+    .an-booking-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* Provider tags (workshop / comes to you / individual) */
+.an-provider-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.an-ptag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--an-surface); border: 1px solid var(--an-line); color: var(--an-soft); }
+.an-ptag.door { color: #7db7ff; border-color: rgba(125, 183, 255, .35); background: rgba(125, 183, 255, .1); }
+.an-ptag.solo { color: #c3b0ff; border-color: rgba(167, 139, 250, .35); background: rgba(167, 139, 250, .1); }
+.an-ptag.shop { color: var(--an-accent); border-color: rgba(200, 169, 106, .35); background: rgba(200, 169, 106, .1); }
+html.light .an-ptag.door { color: #1d5fb8; } html.light .an-ptag.solo { color: #5b3fc4; }
+.an-doorstep { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.an-doorstep .pt-map, .an-doorstep [class*="map"] { border-radius: 12px; }
+/* MapPicker used inside the customer booking window (portal styles aren't loaded there) */
+.an-doorstep .pt-map { height: 220px; overflow: hidden; border: 1px solid var(--an-line); background: var(--an-surface); }
+.pt-map-pin { width: 22px; height: 22px; border-radius: 50% 50% 50% 0; background: #C8A96A; border: 3px solid #fff; transform: rotate(-45deg); box-shadow: 0 4px 10px rgba(0, 0, 0, .35); }
+.an-doorstep .pt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.an-doorstep .pt-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid var(--an-line); background: var(--an-surface); color: var(--an-ink); }
+.an-doorstep .pt-help { font-size: 11px; color: var(--an-soft); }

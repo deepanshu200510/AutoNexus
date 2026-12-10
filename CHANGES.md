@@ -1,5 +1,36 @@
 # AutoNexus: change log
 
+## v3.4: mechanic side and admin control centre
+
+### Mechanics: garages, individual mechanics, or both
+- **Register however you work:** *I have a garage*, *I go to the customer* (individual/doorstep mechanic, no shop needed), or both. Doorstep mechanics set a travel distance and visit fee. Everyone picks vehicle types (cars, bikes, commercial) and experience.
+- Individual mechanics' home base is never shown: customers see the area, and the pin is rounded to about 1 km.
+- **The full portal opens straight after registering**, with a set-up checklist. Services, hours, days off and capacity can be done while waiting for approval. Booking pages show "Unlocks once you're approved" instead of an empty page.
+- **Online / Offline switch** in every mechanic page header (one click; offline declines pending requests and hides you from booking).
+- **Days off (holidays):** pick dates with a reason. Customers can't book those days, and pending requests on them are declined automatically.
+- **Customer location on every request and job:** a doorstep address or where they booked from, with the distance, a map (your base, the customer and a line between) and a **Directions** button (Google Maps).
+- **"I'm on my way"** step for doorstep jobs (new *On the way* status the customer sees).
+- **Jobs map** page: all active requests and jobs, nearby SOS, and your travel radius on one map.
+- **Earnings** page: per-day chart (7/30/90 days), totals, average per job, doorstep jobs, top services, recent jobs.
+- **How you work** card on Hours & status: switch workshop/doorstep, travel distance and visit fee at any time.
+
+### Customers
+- Find Mechanics shows **Workshop**, **Comes to you · ₹fee** and **Individual mechanic** tags, with a filter for *Garages + doorstep / I'll visit a garage / Comes to me*.
+- Booking asks **Visit the garage** or **Come to me**. For doorstep it shows a map to pin your location plus an address/landmark field, and the server checks you're inside the travel radius.
+- Garage details show experience, vehicle types, travel area and upcoming days off.
+
+### Admin control centre
+- **Overview:** 6 KPI cards; a trend chart (new bookings / completed / revenue / sign-ups over 7, 14 or 30 days); bookings by status; provider mix; a **map of every garage and mechanic** coloured by status with travel-radius rings; a **live activity feed**; the review queue and top garages. Auto-refreshes every 30 s.
+- **Bookings:** every booking with search, status, workshop/doorstep and date filters; a detail window with map and timeline; cancel with a reason (both sides notified); **CSV export**.
+- **SOS monitor:** live map and list (refreshes every 15 s); close false alarms.
+- **Reviews:** filter all / 1–2 stars / hidden; hide or show reviews (ratings recalculate).
+- **Garages & mechanics:** type filter (garages / doorstep / individuals), type column, CSV export. The review window has **Details / Performance / Reviews** tabs (bookings by status, revenue, acceptance rate, recent bookings).
+- **Users:** click a row for details (vehicles, bookings, spend or earnings, garage), mechanics show their garage and type, blocked-only filter, CSV export.
+- **Announcements:** send a message to everyone, customers or mechanics (appears in their bell).
+
+### Fixes
+- Leaflet maps no longer crash when you leave a page during their first zoom (auto-fit now runs without animation).
+
 ## v3.3: requested UI changes
 - **Map popup "View Details"** now opens the full garage details window (services, prices, hours, photos, reviews). Before, it only re-selected the garage, which looked like nothing happened.
 - **Flexible time:** the slider is replaced by 4 boxes (±15 / ±30 / ±45 / ±60 min). Once you've picked a slot, each box shows the actual window, e.g. "08:30 – 09:30". The same boxes are used when changing a booking's time in My Profile.
