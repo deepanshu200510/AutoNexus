@@ -1,5 +1,16 @@
 # AutoNexus: change log
 
+## v3.3: requested UI changes
+- **Map popup "View Details"** now opens the full garage details window (services, prices, hours, photos, reviews). Before, it only re-selected the garage, which looked like nothing happened.
+- **Flexible time:** the slider is replaced by 4 boxes (±15 / ±30 / ±45 / ±60 min). Once you've picked a slot, each box shows the actual window, e.g. "08:30 – 09:30". The same boxes are used when changing a booking's time in My Profile.
+- **My Bookings on the Find Mechanics page:** Active/Past tabs, live status, a countdown while the garage decides, and Accept/Decline for a new time, Cancel, Call and Details (opens that booking in My Profile).
+- **Same sizes on every page as the Dashboard:** sidebar, page titles, labels, panels and text now match the Dashboard's sizes (theme.css section 7).
+- **Fixed a crash** ("_leaflet_pos") when leaving a page while its map was still zooming. Every map now uses a safe cleanup (`destroyMap`).
+
+## v3.2: fixes from testing with real old data
+- **Old v2 bookings blocked new bookings** ("already has an active booking with …"). Those were made with demo garages that no longer exist, so on startup any still-open old booking is closed, and old open SOS requests are marked resolved. The "one active booking per vehicle" rule now only counts real garage bookings.
+- **Empty map when you're far from any garage:** Find Mechanics now shows the nearest garage and its distance, with a "Show garages there" button. The dashboard map says the same.
+
 ## v3.1: simpler sign-in
 - Removed **Google sign-in/sign-up**, the **6-digit email code** and **forgot password**. Sign-up now logs you straight in.
 - Kept the email checks at signup: format, typo hints, throwaway domains, the domain-can-receive-mail lookup, and the "already registered" check.
