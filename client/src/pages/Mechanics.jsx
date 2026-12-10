@@ -429,10 +429,7 @@ export default function Mechanics() {
     const [center, setCenter] = useState(null);
     const [status, setStatus] = useState("Loading garages...");
     const [resultsNote, setResultsNote] = useState("Finding nearby garages...");
-    // ?category=battery (e.g. from the AI assistant's "Find battery mechanics" button)
-    const [category, setCategory] = useState(() => {
-        try { return new URLSearchParams(window.location.search).get("category") || "all"; } catch { return "all"; }
-    });
+    const [category, setCategory] = useState("all");
     const [openOnly, setOpenOnly] = useState(false);
     const [mode, setMode] = useState("all"); // all | workshop | doorstep
     const [vehicleType, setVehicleType] = useState("all"); // all | car | bike | commercial

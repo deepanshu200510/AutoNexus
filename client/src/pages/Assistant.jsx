@@ -8,16 +8,6 @@ import { api, emitDataChanged, tzOffset } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
 import { formatClock, getActiveVehicle } from "../lib/format";
-import { getUserLocation } from "../lib/location";
-import { BookingModal } from "./Mechanics";
-
-// Location for "mechanics near me" answers: use the saved position, never block the chat for long.
-function quickLocation() {
-    return Promise.race([
-        getUserLocation().then(({ lat, lng }) => ({ lat, lng })).catch(() => null),
-        new Promise(resolve => setTimeout(() => resolve(null), 2500))
-    ]);
-}
 
 const SUGGESTIONS = [
     ["fa-wrench", "Next service", "When is my next vehicle service due?"],
@@ -49,32 +39,6 @@ function RichText({ text }) {
     ));
 }
 
-/** Mechanics the assistant found near the user, with Book / Details buttons. */
-function MechanicCards({ cards, onBook, onOpen }) {
-    return (
-        <div className="an-ai-cards">
-            {cards.map(g => (
-                <div className="an-ai-card" key={g.id}>
-                    <div className="an-ai-card-top">
-                        <span className="an-ai-card-icon"><i className={`fas ${g.offersWorkshop ? "fa-screwdriver-wrench" : "fa-user-gear"}`} /></span>
-                        <span className="an-ai-card-main">
-                            <strong>{g.name}</strong>
-                            <small>{g.distance !== undefined ? `${Number(g.distance).toFixed(1)} km` : ""}{g.rating !== null && g.rating !== undefined ? ` · ★ ${Number(g.rating).toFixed(1)}` : " · New"}{g.comesToYou ? " · Comes to you" : ""}</small>
-                        </span>
-                        <span className={`an-ai-open ${g.live && g.live.open ? "" : "closed"}`}>{g.live ? g.live.label : ""}</span>
-                    </div>
-                    <div className="an-ai-card-tags">{(g.serviceTags || []).slice(0, 3).map(t => <span key={t}>{t}</span>)}</div>
-                    <div className="an-ai-card-actions">
-                        <button type="button" className="primary" onClick={() => onBook(g)}><i className="fas fa-calendar-check" /> Book</button>
-                        <button type="button" onClick={() => onOpen(g)}><i className="fas fa-map-location-dot" /> On map</button>
-                        {g.phone && <a href={`tel:${g.phone}`}><i className="fas fa-phone" /></a>}
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
-}
-
 export default function Assistant() {
     usePageStyles(assistantCss);
     const toast = useToast();
@@ -85,22 +49,14 @@ export default function Assistant() {
     const active = getActiveVehicle(vehicles);
 
     const [messages, setMessages] = useState([]);
-    const [chips, setChips] = useState(null); // quick questions from the server, based on the user's data
-    const [aiInfo, setAiInfo] = useState({ enabled: false });
-    const [booking, setBooking] = useState(null);
-    const [doneReminders, setDoneReminders] = useState({});
     const [input, setInput] = useState("");
     const [thinking, setThinking] = useState(false);
     const [listening, setListening] = useState(false);
     const listRef = useRef(null);
 
     useEffect(() => {
-        api("/assistant/messages", { query: { tz: tzOffset() } })
-            .then(data => {
-                setMessages(data.messages);
-                if (data.suggestions) setChips(data.suggestions);
-                if (data.ai) setAiInfo(data.ai);
-            })
+        api("/assistant/messages")
+            .then(data => setMessages(data.messages))
             .catch(err => toast(err.message, true));
     }, [toast]);
 
@@ -117,13 +73,11 @@ export default function Assistant() {
         setMessages(list => [...list, temp]);
         setThinking(true);
         try {
-            const loc = await quickLocation();
             const [data] = await Promise.all([
-                api("/assistant/messages", { method: "POST", body: { text: cleaned, tzOffset: tzOffset(), ...(loc || {}) } }),
-                new Promise(resolve => setTimeout(resolve, 400)) // short "typing" beat so replies don't flash in
+                api("/assistant/messages", { method: "POST", body: { text: cleaned, tzOffset: tzOffset() } }),
+                new Promise(resolve => setTimeout(resolve, 500)) // short "typing" beat so replies don't flash in
             ]);
             setMessages(list => [...list.filter(m => m.id !== temp.id), ...data.messages]);
-            if (data.suggestions) setChips(data.suggestions);
         } catch (err) {
             setMessages(list => list.filter(m => m.id !== temp.id));
             setInput(cleaned);
@@ -141,26 +95,6 @@ export default function Assistant() {
         } catch (err) {
             toast(err.message, true);
         }
-    };
-
-    // Buttons under an AI reply
-    const runAction = async (message, action, index) => {
-        if (action.type === "link" || action.type === "sos") return navigate(action.to);
-        if (action.type === "mechanics") return navigate(`/mechanics${action.category && action.category !== "all" ? `?category=${action.category}` : ""}`);
-        if (action.type === "reminder") {
-            const key = `${message.id}-${index}`;
-            const vehicle = action.reminder.vehicle || (active && active.id);
-            if (!vehicle) return toast("Add a vehicle on My Vehicles first, then I can save reminders for it.", true);
-            try {
-                const res = await api("/reminders", { method: "POST", body: { title: action.reminder.title, date: action.reminder.date, time: "09:00", category: action.reminder.category || "Other", vehicle, notify: true } });
-                setDoneReminders(d => ({ ...d, [key]: true }));
-                toast(res.message || "Reminder saved.");
-                emitDataChanged();
-            } catch (err) {
-                toast(err.message, true);
-            }
-        }
-        return undefined;
     };
 
     const startVoice = () => {
@@ -216,7 +150,7 @@ export default function Assistant() {
                             </div>
                             <div>
                                 <strong>AutoNexus AI</strong>
-                                <span><i className="fas fa-circle" /> {aiInfo.enabled ? "Online · powered by Gemini" : "Online · built-in assistant"}</span>
+                                <span><i className="fas fa-circle" /> Online</span>
                             </div>
                         </div>
                         <div className="chat-actions">
@@ -228,35 +162,12 @@ export default function Assistant() {
                     <div className="chat-messages" id="chatMessages" ref={listRef} aria-live="polite">
                         {messages.map(message => {
                             const isUser = message.sender === "user";
-                            const actions = (!isUser && message.actions) || [];
-                            const cards = (!isUser && message.cards) || [];
                             return (
                                 <div className={`message ${isUser ? "user" : "ai"}`} key={message.id}>
                                     <div className="message-avatar"><i className={`fas ${isUser ? "fa-user" : "fa-robot"}`} /></div>
-                                    <div className="message-body">
+                                    <div>
                                         <div className="bubble"><RichText text={message.text} /></div>
-                                        {cards.length > 0 && <MechanicCards cards={cards} onBook={g => setBooking(g)} onOpen={() => navigate("/mechanics")} />}
-                                        {actions.length > 0 && (
-                                            <div className="an-ai-actions">
-                                                {actions.map((a, i) => {
-                                                    const done = doneReminders[`${message.id}-${i}`];
-                                                    return (
-                                                        <button type="button" key={i} disabled={done} className={`${a.type === "sos" ? "sos" : ""}${a.type === "reminder" ? " confirm" : ""}${done ? " done" : ""}`}
-                                                            onClick={() => runAction(message, a, i)}>
-                                                            <i className={`fas ${done ? "fa-check" : a.icon || "fa-arrow-right"}`} /> {done ? "Reminder saved" : a.type === "mechanics" && cards.length ? "See all on Find Mechanics" : a.label}
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                        <div className="message-time">
-                                            {formatClock(new Date(message.createdAt))}
-                                            {!isUser && message.source && message.id !== "welcome" && (
-                                                <span className={`an-ai-src ${message.source}`} title={message.source === "ai" ? "Answered by Google Gemini" : "Answered by the built-in assistant"}>
-                                                    {message.source === "ai" ? <><i className="fas fa-wand-magic-sparkles" /> Gemini AI</> : <><i className="fas fa-bolt" /> Quick answer</>}
-                                                </span>
-                                            )}
-                                        </div>
+                                        <div className="message-time">{formatClock(new Date(message.createdAt))}</div>
                                     </div>
                                 </div>
                             );
@@ -269,9 +180,9 @@ export default function Assistant() {
                     </div>
 
                     <div className="suggestions" id="suggestions">
-                        {(chips || SUGGESTIONS.map(([icon, label, prompt]) => ({ icon, label, prompt }))).map(c => (
-                            <button key={c.label} type="button" onClick={() => send(c.prompt)} disabled={thinking}>
-                                <i className={`fas ${c.icon}`} /> {c.label}
+                        {SUGGESTIONS.map(([icon, label, prompt]) => (
+                            <button key={label} type="button" onClick={() => send(prompt)} disabled={thinking}>
+                                <i className={`fas ${icon}`} /> {label}
                             </button>
                         ))}
                     </div>
@@ -281,7 +192,7 @@ export default function Assistant() {
                             onClick={startVoice} style={listening ? { color: "#39d6b6" } : undefined}>
                             <i className="fas fa-microphone" />
                         </button>
-                        <input id="chatInput" type="text" autoComplete="off" placeholder="Ask anything, e.g. car won't start / brake se awaaz aa rahi hai" maxLength={1000}
+                        <input id="chatInput" type="text" autoComplete="off" placeholder="Ask anything about your vehicle..." maxLength={1000}
                             value={input} onChange={e => setInput(e.target.value)} aria-label="Message" />
                         <button type="submit" className="send-btn" aria-label="Send" disabled={thinking || !input.trim()}>
                             <i className="fas fa-paper-plane" />
@@ -349,7 +260,6 @@ export default function Assistant() {
                     </div>
                 </aside>
             </section>
-            {booking && <BookingModal garage={booking} vehicles={vehicles} origin={null} onClose={() => setBooking(null)} />}
         </main>
     );
 }
