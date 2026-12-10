@@ -12,8 +12,20 @@ const env = require("../config/env");
 
 const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/$/, "");
 // Tried in order until one works (Google renames models now and then). Override with GEMINI_MODEL.
-const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
-const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 12000;
+// Flash-Lite first: it's the fastest (thinks least) and plenty smart for a chat assistant.
+const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
+// Total time we're willing to wait for an answer (all models together) before the built-in assistant answers.
+const TOTAL_BUDGET_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 15000;
+const PER_CALL_MS = 9000;
+
+// Keep "thinking" short so replies come back fast (each model family takes a different setting).
+function thinkingFor(model) {
+    if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+    if (/flash-lite/.test(model)) return { thinkingLevel: "minimal" };
+    if (/^gemini-3\.8-flash/.test(model)) return { thinkingLevel: "low" }; // 3.8 Flash doesn't accept "minimal"
+    if (/flash/.test(model)) return { thinkingLevel: "minimal" };
+    return null;
+}
 
 let workingModel = null; // remembered after the first successful call
 let lastError = null;
@@ -60,9 +72,9 @@ function systemPrompt(profile) {
     ].join("\n");
 }
 
-async function post(model, body) {
+async function post(model, body, timeoutMs) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const res = await fetch(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
@@ -79,7 +91,7 @@ async function post(model, body) {
         return data;
     } catch (err) {
         if (err.name === "AbortError") {
-            const e = new Error(`Gemini took longer than ${TIMEOUT_MS / 1000}s`);
+            const e = new Error(`${model} took longer than ${Math.round(timeoutMs / 1000)}s`);
             e.status = 408;
             throw e;
         }
@@ -108,7 +120,7 @@ function readJson(data) {
  * @param {{ profile: string, history: {sender:string,text:string}[], message: string }} input
  * @returns {Promise<{ reply: string, intent: string, category?: string, page?: string, reminderTitle?: string, reminderDate?: string, reminderCategory?: string, model: string }>}
  */
-async function askGemini({ profile, history, message }) {
+async function askGemini({ profile, history, message }, opts = {}) {
     if (!isEnabled()) throw new Error("GEMINI_API_KEY is not set");
     const contents = [];
     (history || []).slice(-10).forEach(m => {
@@ -123,38 +135,50 @@ async function askGemini({ profile, history, message }) {
     if (contents.length && contents[contents.length - 1].role === "user") contents[contents.length - 1].parts[0].text += `\n${message}`;
     else contents.push({ role: "user", parts: [{ text: message }] });
 
-    const body = {
+    const base = {
         systemInstruction: { parts: [{ text: systemPrompt(profile) }] },
         contents,
-        generationConfig: { temperature: 0.4, maxOutputTokens: 900, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA }
+        // maxOutputTokens includes any thinking tokens, so leave room.
+        generationConfig: { temperature: 0.4, maxOutputTokens: 1600, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA }
     };
+    const started = Date.now();
+    const budget = opts.budgetMs || TOTAL_BUDGET_MS;
 
     const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : workingModel ? [workingModel, ...DEFAULT_MODELS.filter(m => m !== workingModel)] : DEFAULT_MODELS;
     let error;
     for (const model of models) {
+        const left = budget - (Date.now() - started);
+        if (left < 2500) break; // not enough time for another try
+        const timeoutMs = Math.min(opts.perCallMs || PER_CALL_MS, left);
+        const t0 = Date.now();
         try {
+            const thinking = thinkingFor(model);
+            const body = thinking ? { ...base, generationConfig: { ...base.generationConfig, thinkingConfig: thinking } } : base;
             let data;
             try {
-                data = await post(model, body);
+                data = await post(model, body, timeoutMs);
             } catch (err) {
-                // Some models reject the schema option: retry once with plain JSON mode.
-                if (err.status === 400 && /schema|response_?schema|responseMimeType/i.test(err.message)) {
-                    data = await post(model, { ...body, generationConfig: { temperature: 0.4, maxOutputTokens: 900, responseMimeType: "application/json" } });
-                } else throw err;
+                if (err.status !== 400) throw err;
+                // Some models reject an option (thinking level, schema): retry once with the plain version.
+                if (/thinking/i.test(err.message)) data = await post(model, base, timeoutMs);
+                else if (/schema|response_?schema|responseMimeType/i.test(err.message)) data = await post(model, { ...base, generationConfig: { temperature: 0.4, maxOutputTokens: 1600, responseMimeType: "application/json" } }, timeoutMs);
+                else throw err;
             }
             const out = readJson(data);
             if (!out || typeof out.reply !== "string" || !out.reply.trim()) throw new Error("Gemini reply had no text");
             workingModel = model;
             lastError = null;
+            if (opts.onAttempt) opts.onAttempt({ model, ok: true, ms: Date.now() - t0 });
             return { ...out, intent: out.intent || "none", model };
         } catch (err) {
             error = err;
-            // Try the next model when this one isn't available or is overloaded (503 "high demand", 500, 404).
-            // A bad key (400/401/403 without "model") or a timeout stops straight away: the built-in assistant answers.
+            if (opts.onAttempt) opts.onAttempt({ model, ok: false, ms: Date.now() - t0, status: err.status, message: err.message });
+            // Try the next model when this one is missing, overloaded (503 "high demand"), erroring or too slow.
+            // A bad key (400/401/403 without "model") stops straight away: the built-in assistant answers.
             const modelProblem = err.status === 404 || ((err.status === 400 || err.status === 403) && /model/i.test(err.message));
-            const busy = err.status === 503 || err.status === 500 || err.status === 502 || (err.status === 429 && /demand|overload|unavailable/i.test(err.message));
+            const busy = [500, 502, 503, 504, 408].includes(err.status) || (err.status === 429 && /demand|overload|unavailable/i.test(err.message));
             if (!(modelProblem || busy)) break;
-            if (busy) await new Promise(r => setTimeout(r, 400)); // tiny pause before the next model
+            if (err.status === 503) await new Promise(r => setTimeout(r, 300));
         }
     }
     lastError = { message: error ? error.message : "Unknown error", status: error && error.status, at: new Date().toISOString() };

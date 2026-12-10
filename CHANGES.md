@@ -7,6 +7,8 @@
 - Each reply shows a small tag: **Gemini AI** or **Quick answer**. The chat header says whether Gemini is on.
 - Gemini gets a short profile of the user (vehicles, health, service and insurance dates, bookings, reminders, expiring documents) and the last 10 messages, so it answers about *their* vehicle and remembers the conversation. It answers in JSON with an intent; the server carries the intent out with its own APIs.
 - `npm run test-ai` checks your key and explains any error. If a model isn't available **or is overloaded** (Google's "503 high demand"), the next Flash model is tried automatically before falling back to the built-in assistant.
+- **Faster replies:** Flash-Lite (fastest) is tried first, "thinking" is kept short on every model (`thinkingLevel` minimal/low, or `thinkingBudget: 0` on 2.5), each try gets up to 9 s and all tries together max 15 s (`GEMINI_TIMEOUT_MS`). A slow model counts like a busy one: the next model is tried, then the built-in assistant answers.
+- `npm run test-ai` now shows every model it tried and how long each took (it waits longer than the app does).
 - Fixed: `npm run test-ai` could end with a Node "Assertion failed … async.c" message on Windows.
 - Multer upgraded to 2.x (the 1.x line is deprecated with known vulnerabilities; same API, no code changes needed).
 
