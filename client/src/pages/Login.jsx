@@ -1,18 +1,16 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import usePageStyles from "../hooks/usePageStyles";
 import authCss from "../styles/pages/auth-base.css?inline";
 import loginCss from "../styles/pages/login.css?inline";
 import PasswordInput from "../components/PasswordInput";
-import GoogleButton from "../components/GoogleButton";
 import { useAuth } from "../context/AuthContext";
 
 const PAGE_CSS = [authCss, loginCss];
 
 export default function Login() {
     usePageStyles(PAGE_CSS, { bodyClass: "login-page" });
-    const { login, loginWithGoogle } = useAuth();
-    const navigate = useNavigate();
+    const { login } = useAuth();
     const location = useLocation();
     const state = location.state || {};
 
@@ -30,21 +28,8 @@ export default function Login() {
         try {
             await login(email.trim(), password, remember);
         } catch (err) {
-            if (err.code === "EMAIL_NOT_VERIFIED") {
-                navigate("/verify-email", { state: { email: err.data.email || email.trim(), message: "Your email isn't verified yet. We've sent you a new code." } });
-                return;
-            }
             setMessage({ text: err.message, error: true });
             setBusy(false);
-        }
-    };
-
-    const onGoogle = async credential => {
-        setMessage(null);
-        try {
-            await loginWithGoogle(credential);
-        } catch (err) {
-            setMessage({ text: err.message, error: true });
         }
     };
 
@@ -81,9 +66,6 @@ export default function Login() {
                         </div>
                     )}
 
-                    <GoogleButton onCredential={onGoogle} text="signin_with" />
-                    <div className="an-divider">or with email</div>
-
                     <div className="login-field">
                         <label htmlFor="loginEmail">Email address</label>
                         <div className="input-box">
@@ -101,7 +83,6 @@ export default function Login() {
 
                     <div className="login-options">
                         <label><input type="checkbox" id="remember" checked={remember} onChange={e => setRemember(e.target.checked)} /> Remember me</label>
-                        <Link to="/forgot-password" state={{ email: email.trim() }}>Forgot password?</Link>
                     </div>
 
                     <button type="submit" disabled={busy}>

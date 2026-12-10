@@ -155,14 +155,13 @@ export function AdminUsers() {
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : users.length ? (
                 <div className="pt-card pt-table-wrap">
                     <table className="pt-table">
-                        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Sign-in</th><th>{role === "customer" ? "Bookings" : "City"}</th><th>Joined</th><th>Status</th><th /></tr></thead>
+                        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>{role === "customer" ? "Bookings" : "City"}</th><th>Joined</th><th>Status</th><th /></tr></thead>
                         <tbody>
                             {users.map(u => (
                                 <tr key={u.id}>
                                     <td><strong>{u.name}</strong></td>
                                     <td>{u.email}</td>
                                     <td>{u.phone || "—"}</td>
-                                    <td>{[u.hasPassword && "Password", u.hasGoogle && "Google"].filter(Boolean).join(" + ") || "—"}</td>
                                     <td>{role === "customer" ? u.bookings : u.location || "—"}</td>
                                     <td>{formatDate(u.createdAt)}</td>
                                     <td><StatusBadge status={u.status} />{u.status === "blocked" && u.blockedReason && <small>{u.blockedReason}</small>}</td>

@@ -14,19 +14,19 @@ AutoNexus/
 │       │   ├── mechanic/      garage portal (Overview, Requests, Schedule, SOS, Services,
 │       │   │                  Hours & status, Customers, Reviews, Garage profile)
 │       │   └── admin/         admin panel (Overview, Applications, Garages, Users)
-│       ├── components/        Sidebar, PortalLayout, Modal, GoogleButton, OtpInput, ...
+│       ├── components/        Sidebar, PortalLayout, Modal, ...
 │       ├── context/           Auth (JWT + roles), Theme, Toasts, Confirm dialogs, Notifications
 │       └── styles/            original page CSS + portal.css + shared.css + theme.css
 └── server/                    Express API
     ├── scripts/               createAdmin.js, seedDemo.js
     └── src/
-        ├── models/            User, Garage, Booking, SosEvent, AuthToken, Notification, ...
+        ├── models/            User, Garage, Booking, SosEvent, Notification, ...
         ├── controllers/       auth, garage (mechanic side), mechanic (customer side),
         │                      booking, sos, admin, public, ...
         ├── routes/index.js    every endpoint, grouped by role
         ├── middleware/        auth + requireRole, Multer uploads, errors, rate limits
         └── utils/             schedule (hours/slots/capacity), mailer, emailCheck,
-                               google, notify, jobs (expiry sweep), health, assistant
+                               notify, jobs (expiry sweep), health, assistant
 ```
 
 ## 1. What you need
@@ -42,24 +42,7 @@ npm run install:all                 # installs root, server and client packages
 cp server/.env.example server/.env  # Windows: copy server\.env.example server\.env
 ```
 
-Open `server/.env` and set at least `MONGODB_URI` and `JWT_SECRET`. Everything else is optional:
-
-| Setting | What happens if you leave it empty |
-|---|---|
-| `GOOGLE_CLIENT_ID` | The "Continue with Google" button is hidden. |
-| `GMAIL_USER` + `GMAIL_APP_PASSWORD` | Verification codes and reset links are **printed in the server console** instead of emailed, so you can still test everything. |
-
-### Google sign-in
-1. Go to <https://console.cloud.google.com> → create a project.
-2. **APIs & Services → OAuth consent screen**: choose External and fill in the app name and your email.
-3. **Credentials → Create credentials → OAuth client ID → Web application.**
-4. Under *Authorised JavaScript origins* add `http://localhost:5173` (plus your real domain later).
-5. Copy the Client ID into `GOOGLE_CLIENT_ID`.
-
-### Real emails with Gmail
-1. Turn on **2-Step Verification** on the Gmail account.
-2. Open <https://myaccount.google.com/apppasswords> and create an app password.
-3. Put the address in `GMAIL_USER` and the 16-letter password in `GMAIL_APP_PASSWORD`.
+Open `server/.env` and set `MONGODB_URI` and `JWT_SECRET`. Everything else is optional. Gmail (`GMAIL_USER` + `GMAIL_APP_PASSWORD`) is only used for booking and SOS update emails; without it, they're printed in the server console.
 
 ### Create the admin account
 ```bash
@@ -87,10 +70,9 @@ npm run dev
 
 ### Accounts and security
 - Passwords are hashed with **bcrypt**. Logins return a **JWT** carrying the role (`customer`, `mechanic`, `admin`); `requireRole` guards every route group.
-- **Signup email check:** format, common typos ("gmial.com" → did you mean gmail.com?), a block-list of throwaway domains, and a live **DNS MX lookup** to confirm the domain can receive mail. A **6-digit code** is then emailed. The account only works once the code is entered, and unverified accounts are deleted automatically after 24 h.
-- **Google sign-in** checks Google's ID token on the server (audience, issuer, expiry, email verified). An existing email account is linked rather than duplicated.
-- **Forgot password:** emails a one-time link (valid 15 min, stored hashed). Resetting a password or blocking a user signs them out everywhere (token version bump).
-- Codes expire after 10 min, allow 5 attempts, and can be resent after 60 s. Auth routes are rate-limited.
+- Sign up with email + password and you're **signed in straight away** (no email code).
+- **Signup email check:** format, common typos ("gmial.com" → did you mean gmail.com?), a block-list of throwaway domains, a live **DNS MX lookup** to confirm the domain can receive mail, and a duplicate check while you type.
+- Changing your email (My Profile) asks for your current password. Blocking a user signs them out everywhere (token version bump). Auth routes are rate-limited.
 
 ### Garage onboarding
 1. Sign up and choose **"I own a garage"** (or use *Register your garage* on the home page).
@@ -123,8 +105,8 @@ Every status change creates an in-app notification (bell icon, with a link to th
 
 | Who | Endpoints |
 |---|---|
-| Public | `GET /health`, `GET /public/stats`, `GET /auth/config`, `POST /auth/check-email`, `/auth/signup`, `/auth/verify-email`, `/auth/resend-code`, `/auth/login`, `/auth/google`, `/auth/forgot-password`, `/auth/reset-password`, `POST /contact-messages` |
-| Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `POST /auth/me/email` + `/confirm`, `GET /notifications`, `PATCH /notifications/...` |
+| Public | `GET /health`, `GET /public/stats`, `POST /auth/check-email`, `POST /auth/signup`, `POST /auth/login`, `POST /contact-messages` |
+| Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `PATCH /auth/me/email`, `GET /notifications`, `PATCH /notifications/...` |
 | Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
 | Mechanic | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability`, `GET /mechanic/dashboard`, `GET /mechanic/bookings?scope=`, `POST /mechanic/bookings/:id/accept·reject·propose·start·complete·cancel`, `GET /mechanic/customers`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
 | Admin | `GET /admin/stats`, `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/users?role&q`, `POST /admin/users/:id/block·unblock` |

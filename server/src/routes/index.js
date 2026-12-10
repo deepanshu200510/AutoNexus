@@ -29,15 +29,9 @@ const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: "
    ========================================================= */
 router.get("/health", (req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
 router.get("/public/stats", publicInfo.stats);
-router.get("/auth/config", auth.config);
 router.post("/auth/check-email", codeLimiter, auth.checkEmail);
 router.post("/auth/signup", authLimiter, auth.signup);
-router.post("/auth/verify-email", codeLimiter, auth.verifyEmail);
-router.post("/auth/resend-code", codeLimiter, auth.resendCode);
 router.post("/auth/login", authLimiter, auth.login);
-router.post("/auth/google", authLimiter, auth.google);
-router.post("/auth/forgot-password", codeLimiter, auth.forgotPassword);
-router.post("/auth/reset-password", codeLimiter, auth.resetPassword);
 router.post("/contact-messages", contactLimiter, contactMessages.create);
 
 /* =========================================================
@@ -49,8 +43,7 @@ router.get("/auth/me", auth.me);
 router.put("/auth/me", auth.updateProfile);
 router.put("/auth/me/password", auth.changePassword);
 router.patch("/auth/me/settings", auth.updateSettings);
-router.post("/auth/me/email", codeLimiter, auth.requestEmailChange);
-router.post("/auth/me/email/confirm", codeLimiter, auth.confirmEmailChange);
+router.patch("/auth/me/email", authLimiter, auth.changeEmail);
 
 router.get("/notifications", notifications.list);
 router.patch("/notifications/read-all", notifications.markAllRead);

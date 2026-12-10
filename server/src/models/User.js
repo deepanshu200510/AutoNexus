@@ -31,15 +31,10 @@ const userSchema = new mongoose.Schema(
         dob: { type: String, default: "", validate: optionalDate },
         avatar: { type: String, default: "" },
 
-        // Sign-in methods. A user can have a password, Google, or both (linked by email).
+        // Sign-in: email + password (hashed with bcrypt).
         passwordHash: { type: String, select: false, private: true },
         hasPassword: { type: Boolean, default: false },
-        googleId: { type: String, index: { unique: true, sparse: true }, private: true },
-
-        // Email verification (6-digit code). Unverified sign-ups are deleted
-        // automatically by MongoDB after 24 hours (TTL index below).
-        emailVerified: { type: Boolean, default: false },
-        unverifiedExpiresAt: { type: Date, default: null, private: true },
+        emailVerified: { type: Boolean, default: true },
 
         // Admins can block an account.
         status: { type: String, enum: ["active", "blocked"], default: "active" },
@@ -57,16 +52,8 @@ const userSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-// TTL: MongoDB removes the document once `unverifiedExpiresAt` has passed.
-// Verified users have it set to null, so they are never touched.
-userSchema.index({ unverifiedExpiresAt: 1 }, { expireAfterSeconds: 0 });
-
 userSchema.virtual("city").get(function getCity() {
     return this.location;
-});
-
-userSchema.virtual("hasGoogle").get(function hasGoogle() {
-    return Boolean(this.googleId);
 });
 
 // Customers need these details to use the app (mechanics fill a garage application instead).

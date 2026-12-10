@@ -1,5 +1,11 @@
 # AutoNexus: change log
 
+## v3.1: simpler sign-in
+- Removed **Google sign-in/sign-up**, the **6-digit email code** and **forgot password**. Sign-up now logs you straight in.
+- Kept the email checks at signup: format, typo hints, throwaway domains, the domain-can-receive-mail lookup, and the "already registered" check.
+- Changing your email in My Profile now asks for your current password instead of a code.
+- On first start, any account still waiting for a code becomes a normal account, and the auto-delete-after-24h rule is removed, so nobody loses their account.
+
 ## v3: accounts, garages and real bookings
 
 ### Sign-in and accounts

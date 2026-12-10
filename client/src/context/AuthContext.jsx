@@ -39,7 +39,7 @@ export function AuthProvider({ children }) {
         return () => window.removeEventListener("autonexus:unauthorized", onUnauthorized);
     }, []);
 
-    // Called after login, OTP verification or Google sign-in.
+    // Called after login or sign-up.
     const loginWithToken = useCallback((token, nextUser, remember = true) => {
         setToken(token, remember);
         setUser(nextUser);
@@ -53,13 +53,11 @@ export function AuthProvider({ children }) {
         return data;
     }, [loginWithToken]);
 
-    const loginWithGoogle = useCallback(async (credential, role) => {
-        const data = await api("/auth/google", { method: "POST", body: { credential, role } });
+    const signup = useCallback(async payload => {
+        const data = await api("/auth/signup", { method: "POST", body: payload });
         loginWithToken(data.token, data.user, true);
         return data;
     }, [loginWithToken]);
-
-    const signup = useCallback(payload => api("/auth/signup", { method: "POST", body: payload }), []);
 
     const refreshUser = useCallback(async () => {
         const data = await api("/auth/me");
@@ -73,8 +71,8 @@ export function AuthProvider({ children }) {
     }, []);
 
     const value = useMemo(
-        () => ({ user, setUser, loading, login, loginWithGoogle, loginWithToken, signup, refreshUser, logout }),
-        [user, loading, login, loginWithGoogle, loginWithToken, signup, refreshUser, logout]
+        () => ({ user, setUser, loading, login, loginWithToken, signup, refreshUser, logout }),
+        [user, loading, login, loginWithToken, signup, refreshUser, logout]
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

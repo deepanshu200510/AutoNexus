@@ -4,7 +4,6 @@ import usePageStyles from "../hooks/usePageStyles";
 import profileCss from "../styles/pages/profile.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
-import OtpInput from "../components/OtpInput";
 import { StatusBadge, STATUS_LABELS } from "../components/PortalLayout";
 import { NotificationBell } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
@@ -53,9 +52,7 @@ function EditProfileModal({ user, onClose, onSaved, onChangeEmail }) {
                 <label>Email Address
                     <div className="an-input-with-action">
                         <input id="emailInput" type="email" value={user.email || ""} readOnly aria-readonly="true" />
-                        {user.hasGoogle
-                            ? <small title="Signed in with Google"><i className="fab fa-google" /> Google</small>
-                            : <button type="button" className="outline-btn" onClick={onChangeEmail}>Change</button>}
+                        <button type="button" className="outline-btn" onClick={onChangeEmail}>Change</button>
                     </div>
                 </label>
                 <div className="form-row">
@@ -76,38 +73,22 @@ function EditProfileModal({ user, onClose, onSaved, onChangeEmail }) {
     );
 }
 
-/** Changing email needs a code sent to the NEW address, so typos can't lock you out. */
+/** Change email: asks for the current password so nobody can hijack an unlocked session. */
 function EmailChangeModal({ onClose, onSaved }) {
     const [email, setEmail] = useState("");
-    const [code, setCode] = useState("");
-    const [sentTo, setSentTo] = useState("");
-    const [message, setMessage] = useState(null);
+    const [password, setPassword] = useState("");
+    const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
-    const send = async event => {
+    const submit = async event => {
         event.preventDefault();
         setBusy(true);
-        setMessage(null);
+        setError("");
         try {
-            const data = await api("/auth/me/email", { method: "POST", body: { email } });
-            setSentTo(email.trim().toLowerCase());
-            setMessage({ text: data.message });
-        } catch (err) {
-            setMessage({ text: err.message, error: true });
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const confirm = async event => {
-        event.preventDefault();
-        setBusy(true);
-        try {
-            const data = await api("/auth/me/email/confirm", { method: "POST", body: { code } });
+            const data = await api("/auth/me/email", { method: "PATCH", body: { email, password } });
             onSaved(data.user);
         } catch (err) {
-            setMessage({ text: err.message, error: true });
-        } finally {
+            setError(err.message);
             setBusy(false);
         }
     };
@@ -116,20 +97,13 @@ function EmailChangeModal({ onClose, onSaved }) {
         <Modal open onClose={onClose} id="emailModal" contentClassName="modal-content small">
             <span className="section-label">ACCOUNT</span>
             <h2>Change Email</h2>
-            <p className="modal-subtitle">{sentTo ? `Enter the 6-digit code we sent to ${sentTo}.` : "We'll send a code to the new address to make sure it's yours."}</p>
-            {message && <div className={`an-form-message${message.error ? " an-error" : ""}`} role={message.error ? "alert" : "status"}>{message.text}</div>}
-            {!sentTo ? (
-                <form onSubmit={send}>
-                    <label>New email address<input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
-                    <button className="save-btn" type="submit" disabled={busy}><i className="fas fa-paper-plane" /> {busy ? "Sending..." : "Send code"}</button>
-                </form>
-            ) : (
-                <form onSubmit={confirm}>
-                    <OtpInput value={code} onChange={setCode} disabled={busy} />
-                    <button className="save-btn" type="submit" disabled={busy || code.length !== 6}><i className="fas fa-check" /> {busy ? "Checking..." : "Confirm new email"}</button>
-                    <button className="outline-btn an-link-btn" type="button" onClick={() => { setSentTo(""); setCode(""); setMessage(null); }}>Use a different email</button>
-                </form>
-            )}
+            <p className="modal-subtitle">You'll use the new email to sign in from now on.</p>
+            <form onSubmit={submit}>
+                {error && <div className="an-form-message an-error" role="alert">{error}</div>}
+                <label>New email address<input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+                <label>Current password<input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+                <button className="save-btn" type="submit" disabled={busy}><i className="fas fa-check" /> {busy ? "Saving..." : "Update email"}</button>
+            </form>
         </Modal>
     );
 }
@@ -474,8 +448,7 @@ export default function Profile() {
                             <p id="heroEmail">{user.email || "—"}</p>
                             <div className="profile-badges">
                                 {/* "Verified Account" was shown to everyone without any verification. */}
-                                <span><i className="fas fa-circle-check" /> {user.emailVerified ? "Email verified" : "Active Account"}</span>
-                                {user.hasGoogle && <span><i className="fab fa-google" /> Google linked</span>}
+                                <span><i className="fas fa-circle-check" /> Active Account</span>
                                 <span><i className="fas fa-calendar" /> Member since {memberSince}</span>
                             </div>
                         </div>

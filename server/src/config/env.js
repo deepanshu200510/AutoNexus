@@ -18,10 +18,6 @@ const env = {
     maxFileBytes: (Number(process.env.MAX_FILE_MB) || 10) * 1024 * 1024,
     maxStorageBytes: (Number(process.env.MAX_STORAGE_MB) || 100) * 1024 * 1024,
 
-    // Google sign-in (OAuth Client ID from Google Cloud Console)
-    googleClientId: process.env.GOOGLE_CLIENT_ID || "",
-    googleTokenInfoUrl: process.env.GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo",
-
     // Email (Gmail + App Password). If not set, emails are printed in the server console.
     gmailUser: process.env.GMAIL_USER || "",
     gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, ""),

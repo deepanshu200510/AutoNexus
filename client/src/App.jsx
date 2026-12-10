@@ -3,7 +3,7 @@ import AppLayout, { GuestOnly } from "./components/AppLayout";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-import { CompleteProfile, ForgotPassword, ResetPassword, VerifyEmail } from "./pages/AuthPages";
+import { CompleteProfile } from "./pages/AuthPages";
 import Dashboard from "./pages/Dashboard";
 import Vehicles from "./pages/Vehicles";
 import Documents from "./pages/Documents";
@@ -35,9 +35,6 @@ export default function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
             <Route path="/signup" element={<GuestOnly><Signup /></GuestOnly>} />
-            <Route path="/verify-email" element={<VerifyEmail />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/complete-profile" element={<CompleteProfile />} />
 
             {/* Customer */}

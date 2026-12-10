@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import usePageStyles from "../hooks/usePageStyles";
 import authCss from "../styles/pages/auth-base.css?inline";
 import signupCss from "../styles/pages/signup.css?inline";
 import PasswordInput from "../components/PasswordInput";
-import GoogleButton from "../components/GoogleButton";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { todayISO } from "../lib/format";
@@ -19,8 +18,7 @@ export function validatePassword(password) {
 
 export default function Signup() {
     usePageStyles(PAGE_CSS, { bodyClass: "signup-page" });
-    const { signup, loginWithGoogle } = useAuth();
-    const navigate = useNavigate();
+    const { signup } = useAuth();
     const [params] = useSearchParams();
     const [role, setRole] = useState(params.get("role") === "mechanic" ? "mechanic" : "customer");
     const [form, setForm] = useState(EMPTY);
@@ -42,7 +40,7 @@ export default function Signup() {
         setEmailState({ status: "checking", text: "Checking email…" });
         try {
             const res = await api("/auth/check-email", { method: "POST", body: { email } });
-            setEmailState(res.ok ? { status: "ok", text: "Looks good — we'll send a code to confirm it's yours." } : { status: "bad", text: res.reason });
+            setEmailState(res.ok ? { status: "ok", text: "Looks good." } : { status: "bad", text: res.reason });
             return res.ok;
         } catch {
             setEmailState({ status: "idle", text: "" });
@@ -70,20 +68,11 @@ export default function Signup() {
         setBusy(true);
         setMessage(null);
         try {
+            // Signs the user in straight away; <GuestOnly> then sends them to their home page.
             await signup(data);
-            navigate("/verify-email", { state: { email: data.email, message: `We've sent a 6-digit code to ${data.email}.` } });
         } catch (err) {
             fail(err.message);
             setBusy(false);
-        }
-    };
-
-    const onGoogle = async credential => {
-        setMessage(null);
-        try {
-            await loginWithGoogle(credential, role);
-        } catch (err) {
-            fail(err.message);
         }
     };
 
@@ -153,9 +142,6 @@ export default function Signup() {
                         } : undefined}>
                         {message ? message.text : ""}
                     </div>
-
-                    <GoogleButton onCredential={onGoogle} text="signup_with" width={360} />
-                    <div className="an-divider">or sign up with email</div>
 
                     <form id="signupForm" noValidate onSubmit={onSubmit}>
                         <div className="form-section-heading">

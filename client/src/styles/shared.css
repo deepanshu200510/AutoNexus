@@ -172,15 +172,7 @@ html.light .an-status-inprogress { color: #7a5a1c; background: rgba(139, 107, 46
 html.light .an-status-completed, html.light .an-status-resolved, html.light .an-status-active { color: #0b7f66; background: rgba(11, 127, 102, .12); }
 html.light .an-status-rejected, html.light .an-status-cancelled, html.light .an-status-suspended, html.light .an-status-blocked, html.light .an-status-permanently_closed { color: #b42d2d; background: rgba(201, 58, 58, .1); }
 
-/* Auth extras: OTP boxes, Google button, divider, role switch */
-.an-otp { display: flex; gap: 10px; justify-content: space-between; margin: 6px 0 14px; }
-.an-otp input {
-    width: 100%; max-width: 54px; aspect-ratio: 1 / 1.15; text-align: center; font: 700 1.5rem 'Poppins', system-ui, sans-serif;
-    border-radius: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .04); color: inherit;
-}
-.an-otp input:focus { outline: 2px solid #d4b16a; outline-offset: 1px; border-color: transparent; }
-.an-google { display: flex; justify-content: center; min-height: 44px; margin: 4px 0; }
-.an-google-note { font-size: .78rem; opacity: .7; text-align: center; margin: 6px 0 0; }
+/* Auth extras: divider, role switch */
 .an-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
 .an-divider::before, .an-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .3; }
 .an-role-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 20px; }

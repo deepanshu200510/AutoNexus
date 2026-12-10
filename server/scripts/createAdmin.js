@@ -31,7 +31,7 @@ async function main() {
         process.exit(1);
     }
     if (!user) user = new User({ email });
-    user.set({ name, role: "admin", emailVerified: true, unverifiedExpiresAt: null, status: "active" });
+    user.set({ name, role: "admin", emailVerified: true, status: "active" });
     await user.setPassword(password);
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();

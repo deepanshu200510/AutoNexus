@@ -435,8 +435,7 @@ html.light .premium-input i{ color:#8a7f6c !important; }
 html.light .an-role-switch button{ background:#faf7f0 !important; border-color:rgba(139,107,46,.25) !important; color:#1c1a16 !important; }
 html.light .an-role-switch button.active{ background:rgba(139,107,46,.1) !important; border-color:#8B6B2E !important; box-shadow:0 0 0 1px #8B6B2E inset !important; }
 html.light .an-role-switch button i{ color:#8B6B2E !important; }
-html.light .an-divider,
-html.light .an-google-note{ color:#7a7163 !important; opacity:1 !important; }
+html.light .an-divider{ color:#7a7163 !important; opacity:1 !important; }
 html.light .password-note{ background:rgba(139,107,46,.06) !important; border-color:rgba(139,107,46,.2) !important; }
 html.light .login-options a,
 html.light .login-footer,
@@ -448,4 +447,3 @@ html.light .an-auth-form a,
 html.light .an-link-btn{ color:#8B6B2E !important; }
 html.light body.login-page #authMessage,
 html.light #authMessage .an-form-message{ color:#6b5322 !important; background:rgba(139,107,46,.08) !important; }
-html.light .an-otp input{ background:#faf7f0 !important; color:#1c1a16 !important; border-color:rgba(139,107,46,.3) !important; }

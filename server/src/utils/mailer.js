@@ -76,30 +76,6 @@ function sendMailQuietly(options) {
 }
 
 const templates = {
-    verifyEmail(name, code) {
-        return {
-            subject: `${code} is your AutoNexus verification code`,
-            html: layout({
-                title: "Verify your email",
-                intro: `Hi ${escapeHtml(name || "there")}, use this code to confirm your email address. It expires in 10 minutes.`,
-                highlight: code,
-                outro: "If you didn't create an AutoNexus account, you can ignore this email."
-            }),
-            text: `Your AutoNexus verification code is ${code}. It expires in 10 minutes.`
-        };
-    },
-    resetPassword(name, url) {
-        return {
-            subject: "Reset your AutoNexus password",
-            html: layout({
-                title: "Reset your password",
-                intro: `Hi ${escapeHtml(name || "there")}, we got a request to reset your password. This link works once and expires in 15 minutes.`,
-                button: { label: "Choose a new password", url },
-                outro: "If you didn't ask for this, ignore this email - your password won't change."
-            }),
-            text: `Reset your AutoNexus password (valid 15 minutes): ${url}`
-        };
-    },
     generic(name, title, body, button) {
         return {
             subject: title,
