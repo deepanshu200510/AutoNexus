@@ -12,7 +12,7 @@ const env = require("../config/env");
 
 const BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/$/, "");
 // Tried in order until one works (Google renames models now and then). Override with GEMINI_MODEL.
-const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
 const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 12000;
 
 let workingModel = null; // remembered after the first successful call
@@ -149,8 +149,12 @@ async function askGemini({ profile, history, message }) {
             return { ...out, intent: out.intent || "none", model };
         } catch (err) {
             error = err;
-            // Model not found / not allowed: try the next one. Anything else (bad key, quota, timeout): stop.
-            if (!(err.status === 404 || (err.status === 400 && /model/i.test(err.message)) || (err.status === 403 && /model/i.test(err.message)))) break;
+            // Try the next model when this one isn't available or is overloaded (503 "high demand", 500, 404).
+            // A bad key (400/401/403 without "model") or a timeout stops straight away: the built-in assistant answers.
+            const modelProblem = err.status === 404 || ((err.status === 400 || err.status === 403) && /model/i.test(err.message));
+            const busy = err.status === 503 || err.status === 500 || err.status === 502 || (err.status === 429 && /demand|overload|unavailable/i.test(err.message));
+            if (!(modelProblem || busy)) break;
+            if (busy) await new Promise(r => setTimeout(r, 400)); // tiny pause before the next model
         }
     }
     lastError = { message: error ? error.message : "Unknown error", status: error && error.status, at: new Date().toISOString() };

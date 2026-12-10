@@ -6,9 +6,11 @@ require("../src/config/env");
 const gemini = require("../src/utils/gemini");
 
 (async () => {
+    // Let the script end by itself instead of process.exit(), which can trigger a Node assertion on Windows.
     if (!gemini.isEnabled()) {
         console.log("✗ GEMINI_API_KEY is not set in server/.env. The app will use the built-in assistant.");
-        process.exit(1);
+        process.exitCode = 1;
+        return;
     }
     console.log("Asking Gemini a test question...");
     try {
@@ -19,13 +21,13 @@ const gemini = require("../src/utils/gemini");
         });
         console.log(`✓ Gemini works (model: ${out.model}, intent: ${out.intent}${out.category ? `, category: ${out.category}` : ""})\n`);
         console.log(out.reply);
-        process.exit(0);
     } catch (err) {
         console.log(`✗ Gemini failed: ${err.message}${err.status ? ` (HTTP ${err.status})` : ""}`);
         if (err.status === 400 || err.status === 401 || err.status === 403) console.log("  → Check the key in server/.env (copy it again from aistudio.google.com, no quotes or spaces).");
         if (err.status === 429) console.log("  → Free quota used up for now. Wait a bit; the app keeps working with the built-in assistant.");
+        if (err.status === 503 || err.status === 500) console.log("  → Your key is fine. Google's servers are busy right now (every Flash model was tried). Try again in a minute.");
         if (err.status === 404) console.log("  → Model not available. Set GEMINI_MODEL in .env to a model listed in AI Studio (e.g. gemini-3.8-flash).");
         console.log("The app still works: the built-in assistant answers whenever Gemini can't.");
-        process.exit(1);
+        process.exitCode = 1; // (no process.exit(): it can crash Node on Windows while a connection is closing)
     }
 })();

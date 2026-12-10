@@ -6,7 +6,9 @@
 - **Gemini when available, built-in assistant always as backup.** With `GEMINI_API_KEY` in `server/.env`, replies come from Google Gemini. If there's no key, no internet, a wrong key, the free quota is used up, Gemini takes longer than 12 s, or the user passes the hourly limit (`AI_HOURLY_LIMIT`, default 30), the built-in assistant answers instantly. Users always get an answer.
 - Each reply shows a small tag: **Gemini AI** or **Quick answer**. The chat header says whether Gemini is on.
 - Gemini gets a short profile of the user (vehicles, health, service and insurance dates, bookings, reminders, expiring documents) and the last 10 messages, so it answers about *their* vehicle and remembers the conversation. It answers in JSON with an intent; the server carries the intent out with its own APIs.
-- `npm run test-ai` checks your key and explains any error. If a model name isn't available, the next Flash model is tried automatically.
+- `npm run test-ai` checks your key and explains any error. If a model isn't available **or is overloaded** (Google's "503 high demand"), the next Flash model is tried automatically before falling back to the built-in assistant.
+- Fixed: `npm run test-ai` could end with a Node "Assertion failed … async.c" message on Windows.
+- Multer upgraded to 2.x (the 1.x line is deprecated with known vulnerabilities; same API, no code changes needed).
 
 ### Built-in assistant, much smarter
 - Understands **typos** (battry, insurence, mechnic) and **Hinglish** (gaadi start nahi ho rahi, brake se awaaz aa rahi hai, AC thanda nahi kar raha, petrol jaldi khatam hota hai, insurance kab expire).
