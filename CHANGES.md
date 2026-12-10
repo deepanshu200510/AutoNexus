@@ -1,5 +1,29 @@
 # AutoNexus: change log
 
+## v3.6: AI assistant (Gemini + improved built-in assistant)
+
+### How it works
+- **Gemini when available, built-in assistant always as backup.** With `GEMINI_API_KEY` in `server/.env`, replies come from Google Gemini. If there's no key, no internet, a wrong key, the free quota is used up, Gemini takes longer than 12 s, or the user passes the hourly limit (`AI_HOURLY_LIMIT`, default 30), the built-in assistant answers instantly. Users always get an answer.
+- Each reply shows a small tag: **Gemini AI** or **Quick answer**. The chat header says whether Gemini is on.
+- Gemini gets a short profile of the user (vehicles, health, service and insurance dates, bookings, reminders, expiring documents) and the last 10 messages, so it answers about *their* vehicle and remembers the conversation. It answers in JSON with an intent; the server carries the intent out with its own APIs.
+- `npm run test-ai` checks your key and explains any error. If a model name isn't available, the next Flash model is tried automatically.
+
+### Built-in assistant, much smarter
+- Understands **typos** (battry, insurence, mechnic) and **Hinglish** (gaadi start nahi ho rahi, brake se awaaz aa rahi hai, AC thanda nahi kar raha, petrol jaldi khatam hota hai, insurance kab expire).
+- **Picks the best topic** by scoring about 35 topics instead of grabbing the first keyword. New topics: brake failure, fire/smoke, accident/towing, overheating, electrical (lights, horn, fuse), engine oil, EV care, monsoon driving, bookings, reminders, documents, my vehicles, set a reminder.
+- **Remembers the last topic:** "how much will it cost?" after a battery question gives the battery cost; "what about the tyres?" after a service question reads your tyre dates.
+- **Knows all your data:** every vehicle (ask by name: "my Activa"), upcoming bookings, reminders, documents expiring soon, battery/tyre age.
+- **Rough ₹ costs** for battery, tyres, puncture, brake pads, service, AC, clutch and alignment (car vs two-wheeler), clearly marked as rough.
+- **Safety first:** brake failure, smoke/fire, overheating and accidents start with safety steps and an **Open Emergency SOS** button.
+- Unknown questions get **"Did you mean…"** suggestions instead of a dead end.
+
+### In the chat
+- **Mechanic cards:** when a reply suggests a mechanic, the chat shows up to 3 real nearby garages for that problem (battery, tyres, AC…) with distance, rating, open/closed, **Book** (opens the normal booking form), On map and Call.
+- **Reminders with confirmation:** "remind me to renew PUC in 2 weeks / on 5 Dec / next month" shows the reminder and a **Confirm** button; nothing is saved until you tap it.
+- **Buttons** to open My Bookings, Documents, Reminders, Find Mechanics (pre-filtered by category) or SOS.
+- **Quick-question chips** based on your data ("Insurance: 9d left", "Service overdue", "Documents expiring"…).
+- Find Mechanics accepts `?category=battery` etc. (used by the chat buttons).
+
 ## v3.5: header fix, mechanic calendar, admin inbox, customer page upgrades
 
 ### Admin & mechanic header (top-right corner)

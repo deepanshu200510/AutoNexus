@@ -26,6 +26,10 @@ const env = {
     // Skip the DNS (MX) lookup for email domains - only for offline development/tests.
     skipEmailDnsCheck: process.env.SKIP_EMAIL_DNS_CHECK === "true",
 
+    // AI assistant (optional). Without a key the built-in assistant answers.
+    geminiApiKey: (process.env.GEMINI_API_KEY || "").trim(),
+    aiHourlyLimit: Number(process.env.AI_HOURLY_LIMIT) || 30,
+
     // Booking rules
     requestTimeoutMinutes: Number(process.env.REQUEST_TIMEOUT_MINUTES) || 15,
     sosRadiusKm: Number(process.env.SOS_RADIUS_KM) || 15,

@@ -106,6 +106,20 @@ Requested ──garage accepts──> Accepted ──start──> InProgress ─
 ### Profile photos (Multer)
 Everyone can upload a profile photo (JPG, PNG or WEBP, max 3 MB). Multer stores it in `uploads/<userId>/`; the type is checked by MIME type **and** extension, the old photo is deleted on change, and the stored path is never sent to the browser. Photos are served from `GET /api/avatars/:userId`.
 
+### AI assistant (Gemini + built-in backup)
+```
+user message → Express builds the user's context (vehicles, health, bookings, reminders, documents)
+             → GEMINI_API_KEY set and under the hourly limit?  → ask Gemini (12 s timeout)
+                    works → Gemini's reply ("Gemini AI" tag)
+                    fails / slow / quota → built-in assistant ("Quick answer" tag)
+             → reply buttons: find mechanics (real nearby garages with a Book button),
+               confirm a reminder, open a page, Emergency SOS
+```
+- **Get a free key:** <https://aistudio.google.com> → *Get API key* → *Create API key*. Put it in `server/.env` as `GEMINI_API_KEY=...` (never in `.env.example`, never in the zip). Check it with `npm run test-ai`.
+- Gemini replies in JSON (`reply` + an `intent` such as `find_mechanics` or `set_reminder`). The server carries out the intent with its **own APIs**, so the AI never touches the database, and reminders are only saved after the user taps **Confirm**.
+- **Built-in assistant** (`server/src/utils/assistant.js`): understands typos and Hinglish ("gaadi start nahi ho rahi", "brake se awaaz aa rahi hai"), scores ~35 topics to pick the best match, remembers the previous topic for follow-ups ("how much will it cost?"), reads all the user's vehicles, bookings, reminders and documents, gives rough ₹ costs, parses reminders ("remind me to renew PUC in 2 weeks") and puts safety + SOS first for brake failure, smoke/fire, overheating and accidents.
+- `AI_HOURLY_LIMIT` (default 30) caps Gemini calls per user per hour. `GEMINI_MODEL` picks a model (default tries `gemini-3.8-flash`, then other Flash models).
+
 ### SOS
 A new SOS alerts every approved garage within `SOS_RADIUS_KM` that accepts SOS calls. The **first garage to accept** is assigned (atomic update), and the customer sees its name and phone. The customer can mark the SOS resolved or cancel it.
 
@@ -118,7 +132,7 @@ Every status change creates an in-app notification (bell icon, with a link to th
 |---|---|
 | Public | `GET /health`, `GET /public/stats`, `POST /auth/check-email`, `POST /auth/signup`, `POST /auth/login`, `POST /contact-messages`, `GET /avatars/:userId` |
 | Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `PATCH /auth/me/email`, `POST/DELETE /auth/me/avatar`, `GET /notifications`, `PATCH /notifications/...` |
-| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm&mode=workshop|doorstep&vehicleType=car|bike|commercial`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `/reminder`, `/reminder/skip`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
+| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm&mode=workshop|doorstep&vehicleType=car|bike|commercial`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `/reminder`, `/reminder/skip`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `GET/POST/DELETE /assistant/messages` (POST takes `text`, `tzOffset`, optional `lat`/`lng`) |
 | Mechanic (set-up, works while pending) | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PUT /mechanic/holidays`, `PUT /mechanic/blocked`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability` (`untilReopened` = offline), `GET /mechanic/dashboard`, `GET /mechanic/earnings?days=` |
 | Mechanic (approved) | `GET /mechanic/bookings?scope=requests|upcoming|active|history`, `POST /mechanic/bookings/:id/accept·reject·propose·onway·start·complete·cancel`, `GET /mechanic/calendar?month=`, `GET /mechanic/customers`, `GET /mechanic/customers/:id`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
 | Admin | `GET /admin/stats?days=` (KPIs, daily series, status breakdown, map points, activity feed), `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/bookings?status&mode&q&from&to`, `POST /admin/bookings/:id/cancel`, `GET /admin/sos?status=`, `POST /admin/sos/:id/resolve`, `GET /admin/reviews?filter&q`, `POST /admin/reviews/:id/hide·unhide`, `GET /admin/users?role&q&status`, `GET /admin/users/:id`, `POST /admin/users/:id/block·unblock`, `POST /admin/announce`, `GET /admin/messages?filter&q`, `PATCH/DELETE /admin/messages/:id` |
@@ -126,6 +140,6 @@ Every status change creates an in-app notification (bell icon, with a link to th
 ## 6. Good to know
 - Map tiles and city search use **OpenStreetMap** (Leaflet + Nominatim), so they need internet access.
 - Garage hours are stored in India time (`BUSINESS_UTC_OFFSET_MINUTES=330`). Change it if you deploy elsewhere.
-- The AI assistant is rule-based. To use a real LLM, replace `generateReply()` in `server/src/utils/assistant.js`.
+- The AI assistant uses **Google Gemini** when `GEMINI_API_KEY` is set, and the built-in assistant otherwise (see "AI assistant" above).
 
 See **CHANGES.md** for the full list of changes.

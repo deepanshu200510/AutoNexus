@@ -11,7 +11,8 @@
     "build": "npm run build --prefix client",
     "start": "npm start --prefix server",
     "create-admin": "npm run create-admin --prefix server --",
-    "seed:demo": "npm run seed:demo --prefix server --"
+    "seed:demo": "npm run seed:demo --prefix server --",
+    "test-ai": "npm run test-ai --prefix server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
