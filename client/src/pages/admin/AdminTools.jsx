@@ -103,9 +103,7 @@ export function AdminBookings() {
 
     return (
         <>
-            <PortalHeader eyebrow="Admin panel" title="Bookings" subtitle="Every booking on the platform. Open one to see its map and timeline, or cancel it.">
-                <button type="button" className="pt-btn sm" disabled={!list.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>
-            </PortalHeader>
+            <PortalHeader eyebrow="Admin panel" title="Bookings" subtitle="Every booking on the platform. Open one to see its map and timeline, or cancel it." />
             <div className="pt-filters">
                 <input className="pt-input" type="search" placeholder="Search customer, garage, service, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search bookings" />
                 <select className="pt-input" value={status} onChange={e => setStatus(e.target.value)} aria-label="Status">
@@ -116,6 +114,7 @@ export function AdminBookings() {
                 </select>
                 <label className="pt-inline-field">From <input className="pt-input" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
                 <label className="pt-inline-field">To <input className="pt-input" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+                <button type="button" className="pt-btn sm pt-push" disabled={!list.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>
             </div>
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : list.length ? (
                 <div className="pt-card pt-table-wrap">
@@ -245,11 +244,12 @@ export function AdminReviews() {
     };
     return (
         <>
-            <PortalHeader eyebrow="Admin panel" title="Reviews" subtitle="Hide fake or abusive reviews. Hidden reviews don't count towards ratings.">
+            <PortalHeader eyebrow="Admin panel" title="Reviews" subtitle="Hide fake or abusive reviews. Hidden reviews don't count towards ratings." />
+            <div className="pt-filters">
                 <input className="pt-input" type="search" placeholder="Search customer, garage, text" value={q} onChange={e => setQ(e.target.value)} aria-label="Search reviews" />
-            </PortalHeader>
-            <div className="pt-tabs" role="tablist">
-                {[["all", "All"], ["low", "1–2 stars"], ["hidden", "Hidden"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
+                <div className="pt-tabs" role="tablist">
+                    {[["all", "All"], ["low", "1–2 stars"], ["hidden", "Hidden"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "active" : ""} onClick={() => setFilter(k)}>{l}</button>)}
+                </div>
             </div>
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : reviews.length ? (
                 <div className="pt-grid cols-2">
@@ -319,6 +319,98 @@ export function AdminAnnounce() {
                     ) : <p className="pt-help">Announcements you send appear here.</p>}
                 </div>
             </section>
+        </>
+    );
+}
+
+/* ======================= Contact messages ======================= */
+
+const ago = d => {
+    const mins = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
+    return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+
+export function AdminMessages() {
+    const toast = useToast();
+    const confirm = useConfirm();
+    const [filter, setFilter] = useState("all");
+    const [q, setQ] = useState("");
+    const { data, loading, reload } = useApiData("/admin/messages", { query: { filter, q: q.trim() || undefined } });
+    const [openId, setOpenId] = useState(null);
+    const messages = (data && data.messages) || [];
+    const open = messages.find(m => m.id === openId) || null;
+
+    const patch = async (m, body, quiet = false) => {
+        try {
+            const res = await api(`/admin/messages/${m.id}`, { method: "PATCH", body });
+            if (!quiet) toast(res.message);
+            reload();
+            emitDataChanged();
+        } catch (err) { toast(err.message, true); }
+    };
+    const select = m => {
+        setOpenId(m.id);
+        if (!m.read) patch(m, { read: true }, true);
+    };
+    const remove = async m => {
+        if (!(await confirm({ title: "Delete this message?", message: "It's removed for good.", confirmText: "Delete", danger: true }))) return;
+        try { const res = await api(`/admin/messages/${m.id}`, { method: "DELETE" }); toast(res.message); setOpenId(null); reload(); emitDataChanged(); } catch (err) { toast(err.message, true); }
+    };
+    const replyHref = m => `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: your message to AutoNexus")}&body=${encodeURIComponent(`Hi ${m.name},\n\nThanks for getting in touch.\n\n\n---\nYou wrote on ${new Date(m.createdAt).toLocaleString("en-IN")}:\n${m.message}`)}`;
+
+    return (
+        <>
+            <PortalHeader eyebrow="Admin panel" title="Messages" subtitle="Messages people send from the Contact form on the home page." />
+            <div className="pt-filters">
+                <input className="pt-input" type="search" placeholder="Search name, email, message" value={q} onChange={e => setQ(e.target.value)} aria-label="Search messages" />
+                <div className="pt-tabs" role="tablist">
+                    {[["all", "Inbox"], ["unread", "Unread"], ["archived", "Archived"]].map(([k, l]) => (
+                        <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "active" : ""} onClick={() => { setFilter(k); setOpenId(null); }}>
+                            {l}{k === "unread" && data && data.unread ? <span className="count">{data.unread}</span> : null}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : messages.length ? (
+                <section className="pt-grid pt-inbox">
+                    <div className="pt-card pt-inbox-list">
+                        {messages.map(m => (
+                            <button type="button" key={m.id} className={`pt-inbox-item${m.read ? "" : " unread"}${openId === m.id ? " active" : ""}`} onClick={() => select(m)}>
+                                <span className="pt-inbox-dot" aria-hidden />
+                                <span className="pt-inbox-body">
+                                    <span className="pt-inbox-top"><strong>{m.name}</strong><small>{ago(m.createdAt)}</small></span>
+                                    <span className="pt-inbox-preview">{m.message}</span>
+                                    {(m.repliedAt || m.vehicleModel) && <span className="pt-inbox-tags">{m.repliedAt && <em><i className="fas fa-reply" /> Replied</em>}{m.vehicleModel && <em><i className="fas fa-car" /> {m.vehicleModel}</em>}</span>}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                    <div className="pt-card pt-inbox-detail">
+                        {open ? (
+                            <>
+                                <div className="pt-row between">
+                                    <div><span className="pt-label">{new Date(open.createdAt).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span><h2>{open.name}</h2></div>
+                                    {open.repliedAt ? <span className="an-status an-status-completed">Replied</span> : open.archived ? <span className="an-status an-status-expired">Archived</span> : null}
+                                </div>
+                                <div className="pt-row mt-1">
+                                    <a className="pt-chip" href={`mailto:${open.email}`}><i className="fas fa-envelope" /> {open.email}</a>
+                                    {open.vehicleModel && <span className="pt-chip"><i className="fas fa-car" /> {open.vehicleModel}</span>}
+                                </div>
+                                <p className="pt-inbox-text">{open.message}</p>
+                                <div className="pt-row">
+                                    <a className="pt-btn primary sm" href={replyHref(open)} onClick={() => patch(open, { replied: true }, true)}><i className="fas fa-reply" /> Reply by email</a>
+                                    {!open.archived && <button type="button" className="pt-btn sm" onClick={() => patch(open, { read: false })}><i className="fas fa-envelope" /> Mark unread</button>}
+                                    <button type="button" className="pt-btn sm" onClick={() => { patch(open, { archived: !open.archived }); setOpenId(null); }}><i className={`fas ${open.archived ? "fa-inbox" : "fa-box-archive"}`} /> {open.archived ? "Move to inbox" : "Archive"}</button>
+                                    <button type="button" className="pt-btn sm danger" onClick={() => remove(open)}><i className="fas fa-trash" /> Delete</button>
+                                </div>
+                            </>
+                        ) : <Empty icon="fa-envelope-open-text" title="Pick a message">{data.unread ? `${data.unread} unread` : "You're all caught up."}</Empty>}
+                    </div>
+                </section>
+            ) : <Empty icon="fa-inbox" title={filter === "archived" ? "Nothing archived" : filter === "unread" ? "No unread messages" : "No messages yet"}>Messages from the Contact form on the home page show up here.</Empty>}
         </>
     );
 }

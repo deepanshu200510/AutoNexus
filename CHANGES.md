@@ -1,5 +1,43 @@
 # AutoNexus: change log
 
+## v3.5: header fix, mechanic calendar, admin inbox, customer page upgrades
+
+### Admin & mechanic header (top-right corner)
+- The bell and theme buttons are now **fixed 44 px circles on every page**. They used to get squashed into thin ovals on pages that also had a search box or Export button.
+- Search boxes and **Export CSV** moved out of the header into the filter row under the title (Garages, Users, Bookings, Reviews). Other page buttons (Refresh, Add service, etc.) sit in a toolbar row under the title, so the header looks the same everywhere.
+- New **profile avatar with a menu**: name, email, role, Account settings, Garage profile (mechanics), light/dark mode, Log out.
+- The name at the bottom of the sidebar opens Account settings.
+- Pop-up messages now appear **below the header** (above the bottom bar on phones), so they don't cover the bell.
+- **Phones:** the bottom bar shows 4 main pages plus **More**, which opens a sheet with the rest and Logout (badges add up on More). It used to squeeze 9–11 items into a sideways scroll.
+
+### Mechanics
+- **Calendar** page: month grid (Monday first) with every job colour-coded by status, days off, weekly closed days and busy hours. Click a day to see its jobs, take the day off or work it, or block a few hours. Shows month stats (upcoming, waiting, done and earned, days off). On phones the days show coloured dots.
+- **Block a few hours** (new *Busy hours* card in Hours & status, and from the calendar): e.g. 2–4 PM for buying parts. Those slots disappear for customers, bookings in them are refused, and new requests that can only fit inside the busy time are declined automatically.
+- **Customer detail page** (click a customer): visits, total spent, average per visit, their average rating, vehicles with visit counts, contact details, next job, and the full service history (expand any booking for notes, work done, review and timeline).
+- **Account settings** page: profile photo, name, phone, city, sign-in email, password, email updates, theme.
+
+### Admin
+- **Settings** page (also in the profile menu): profile photo, name, phone, city, sign-in email, password, preferences.
+- **Messages** inbox for the home-page Contact form: unread badge in the menu, Inbox / Unread / Archived, search, reply by email (marks it replied), mark unread, archive and delete.
+
+### Customers
+- Sidebar: **Find Mechanics** (renamed) and a new **My Bookings** page.
+- **My Bookings**: upcoming bookings first, stats (active, completed, total spent, to review), search and filters, **Book again** (opens the booking form with the same garage, service, vehicle and doorstep address), **Receipt**, and details.
+- **Receipt**: a clean printable page (works in light and dark mode). *Download / print* uses the browser's Save as PDF.
+- **Next service reminder**: after a job is completed, My Bookings asks "Want a reminder for the next one?" with *In 3 / 6 / 12 months*, a date, or *No thanks*. It creates a Service reminder for that vehicle on the Reminders page (setting it again moves it, it doesn't duplicate). It's also in the booking details.
+- **Dashboard**: "My Bookings" panel with upcoming bookings first (tagged *Upcoming*); clicking one opens it on My Bookings.
+- **My Vehicles**: cards in a 2–3 column grid instead of one stretched card; each card shows its last or next service, and **History** opens the vehicle's service history (services done, money spent, upcoming, each booking).
+- **Find Mechanics**: **vehicle-type filter** (cars / bikes / commercial) based on the vehicle types mechanics choose; cards show the vehicle types.
+- **Profile**: **upload a profile photo** (Multer, JPG/PNG/WEBP up to 3 MB) from the camera button on your avatar. It shows in the top-right corner of every page. Bookings moved to My Bookings, so Profile is just your details and settings.
+- Booking notifications now open My Bookings.
+
+### API
+- `PUT /mechanic/blocked`, `GET /mechanic/calendar?month=YYYY-MM`, `GET /mechanic/customers/:id`
+- `POST /auth/me/avatar` (Multer field `avatar`), `DELETE /auth/me/avatar`, public `GET /avatars/:userId`
+- `GET /admin/messages?filter&q`, `PATCH /admin/messages/:id`, `DELETE /admin/messages/:id`; `GET /admin/stats` includes `unreadMessages`
+- `POST /bookings/:id/reminder` `{date}`, `POST /bookings/:id/reminder/skip`
+- `GET /garages/nearby` accepts `vehicleType=car|bike|commercial`
+
 ## v3.4: mechanic side and admin control centre
 
 ### Mechanics: garages, individual mechanics, or both

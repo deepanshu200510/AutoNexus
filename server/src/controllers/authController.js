@@ -3,6 +3,7 @@ const { signToken } = require("../middleware/auth");
 const { ApiError, asyncHandler, pick } = require("../utils/http");
 const { isDateString, todayString } = require("../utils/dates");
 const { checkEmail } = require("../utils/emailCheck");
+const { removeFile, relativePath, storedPath } = require("../middleware/upload");
 
 const PROFILE_FIELDS = ["name", "phone", "location", "gender", "dob"];
 
@@ -130,4 +131,38 @@ exports.updateSettings = asyncHandler(async (req, res) => {
     Object.entries(data).forEach(([key, value]) => req.user.set(`settings.${key}`, value));
     await req.user.save();
     res.json({ settings: req.user.settings });
+});
+
+/* ---------------- Profile photo (Multer) ---------------- */
+
+// POST /api/auth/me/avatar   multipart field "avatar" (JPG, PNG or WEBP, max 3 MB)
+exports.uploadAvatar = asyncHandler(async (req, res) => {
+    if (!req.file) throw new ApiError(400, "Choose a photo to upload.");
+    const old = req.user.avatarFile;
+    req.user.avatarFile = relativePath(req.file);
+    req.user.avatar = `/api/avatars/${req.user.id}?v=${Date.now()}`;
+    await req.user.save();
+    if (old) await removeFile(storedPath(old));
+    res.json({ message: "Profile photo updated.", user: req.user });
+});
+
+// DELETE /api/auth/me/avatar
+exports.removeAvatar = asyncHandler(async (req, res) => {
+    if (req.user.avatarFile) await removeFile(storedPath(req.user.avatarFile));
+    req.user.avatarFile = "";
+    req.user.avatar = "";
+    await req.user.save();
+    res.json({ message: "Profile photo removed.", user: req.user });
+});
+
+// GET /api/avatars/:userId  (public, so <img> tags can load it without a token)
+exports.avatar = asyncHandler(async (req, res) => {
+    const user = /^[a-f0-9]{24}$/i.test(req.params.userId) ? await User.findById(req.params.userId).select("avatarFile") : null;
+    if (!user || !user.avatarFile) throw new ApiError(404, "No photo.");
+    const full = storedPath(user.avatarFile);
+    const ext = full.split(".").pop().toLowerCase();
+    res.setHeader("Content-Type", { png: "image/png", webp: "image/webp" }[ext] || "image/jpeg");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.sendFile(full, err => err && !res.headersSent && res.status(404).end());
 });

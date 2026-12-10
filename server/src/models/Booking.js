@@ -59,6 +59,9 @@ const bookingSchema = new mongoose.Schema(
         distanceKm: { type: Number, default: null }, // garage/mechanic base -> customer
         doorstepFee: { type: Number, default: 0 },
         onTheWayAt: { type: Date, default: null },
+        // "Set next service reminder" after a completed job
+        followUpReminder: { type: mongoose.Schema.Types.ObjectId, ref: "Reminder", default: null },
+        followUpSkipped: { type: Boolean, default: false },
 
         // What the customer asked for
         date: { type: String, required: [true, "Booking date is required"], validate: requiredDate },

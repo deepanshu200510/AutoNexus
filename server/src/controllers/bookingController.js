@@ -4,6 +4,7 @@
  */
 const Booking = require("../models/Booking");
 const Garage = require("../models/Garage");
+const Reminder = require("../models/Reminder");
 const env = require("../config/env");
 const { resolveVehicle } = require("./vehicleController");
 const { ApiError, asyncHandler } = require("../utils/http");
@@ -224,4 +225,45 @@ exports.remove = asyncHandler(async (req, res) => {
     if (booking.status === "Completed" && booking.rating) throw new ApiError(400, "Reviewed bookings stay in your history.");
     await booking.deleteOne();
     res.json({ message: "Booking removed from your history." });
+});
+
+// POST /api/bookings/:id/reminder   body: { date }  - "Set next service reminder" after a completed job
+exports.followUpReminder = asyncHandler(async (req, res) => {
+    const booking = await findOwned(req.user._id, req.params.id);
+    if (booking.status !== "Completed") throw new ApiError(400, "You can set the next service reminder once this job is completed.");
+    const date = String(req.body.date || "");
+    if (!isDateString(date)) throw new ApiError(400, "Choose a valid date.");
+    if (date <= schedule.localNow().date) throw new ApiError(400, "Pick a date in the future.");
+    if (booking.followUpReminder) {
+        const existing = await Reminder.findOne({ _id: booking.followUpReminder, user: req.user._id });
+        if (existing) {
+            existing.date = date;
+            existing.completed = false;
+            existing.notifiedAt = null;
+            await existing.save();
+            return res.json({ message: "Reminder moved.", reminder: existing, booking });
+        }
+    }
+    const reminder = await Reminder.create({
+        user: req.user._id,
+        title: `Next service: ${booking.service}`.slice(0, 120),
+        vehicle: booking.vehicle || null,
+        vehicleName: booking.vehicleName || "",
+        category: "Service",
+        date,
+        time: "09:00",
+        notes: `Last done by ${booking.mechanic}${booking.completedAt ? ` on ${booking.completedAt.toISOString().slice(0, 10)}` : ""}.`,
+        notify: true
+    });
+    booking.followUpReminder = reminder._id;
+    await booking.save();
+    res.status(201).json({ message: "Reminder set. You'll find it on the Reminders page.", reminder, booking });
+});
+
+// POST /api/bookings/:id/reminder/skip  - don't ask again for this booking
+exports.skipFollowUp = asyncHandler(async (req, res) => {
+    const booking = await findOwned(req.user._id, req.params.id);
+    booking.followUpSkipped = true;
+    await booking.save();
+    res.json({ booking });
 });

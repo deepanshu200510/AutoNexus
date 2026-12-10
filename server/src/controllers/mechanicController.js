@@ -101,6 +101,10 @@ exports.nearby = asyncHandler(async (req, res) => {
 
     if (req.query.mode === "doorstep") list = list.filter(g => g.comesToYou);
     if (req.query.mode === "workshop") list = list.filter(g => g.visitable);
+    if (["car", "bike", "commercial"].includes(req.query.vehicleType)) {
+        // Older profiles without vehicle types are treated as working on everything.
+        list = list.filter(g => !g.vehicleTypes || !g.vehicleTypes.length || g.vehicleTypes.includes(req.query.vehicleType));
+    }
     if (req.query.category && req.query.category !== "all") list = list.filter(g => g.services.some(s => s.category === req.query.category));
     if (req.query.openNow === "1") list = list.filter(g => g.live.open);
     list.sort((a, b) => a.distance - b.distance);

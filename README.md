@@ -2,18 +2,20 @@
 
 A vehicle-assistance platform with three kinds of accounts:
 
-- **Drivers (customers)** manage vehicles, documents and reminders, book real garages, and raise SOS alerts.
-- **Garages & mechanics** register as a garage (customers visit), an **individual mechanic who comes to the customer** (no shop needed), or both. While their registration is reviewed they can already set up services, hours and days off. Once approved they handle requests (with a map of where the customer is), their schedule, the jobs map, SOS calls, earnings and reviews, and can go online/offline with one click.
-- **Admins** run a control centre: live overview with charts, activity feed and a map of every provider, plus applications, garages & mechanics, all bookings, an SOS monitor, review moderation, users and announcements, with CSV export.
+- **Drivers (customers)** manage vehicles (with per-vehicle service history), documents and reminders, book real garages, see all their bookings with receipts and "Book again", set a next-service reminder after each job, and raise SOS alerts.
+- **Garages & mechanics** register as a garage (customers visit), an **individual mechanic who comes to the customer** (no shop needed), or both. While their registration is reviewed they can already set up services, hours and days off. Once approved they handle requests (with a map of where the customer is), their schedule and a **month calendar**, the jobs map, SOS calls, earnings, customers (with a full history per customer) and reviews. They can go online/offline with one click, take days off, or block a few hours.
+- **Admins** run a control centre: live overview with charts, activity feed and a map of every provider, plus applications, garages & mechanics, all bookings, an SOS monitor, review moderation, users, a contact-form inbox, announcements and their own account settings, with CSV export.
 
 ```
 AutoNexus/
 ├── client/                    React app (Vite)
 │   └── src/
-│       ├── pages/             customer pages (Dashboard, Mechanics, Profile, Sos, ...)
-│       │   ├── mechanic/      garage portal (Overview, Requests, Schedule, SOS, Services,
-│       │   │                  Hours & status, Customers, Reviews, Garage profile)
-│       │   └── admin/         admin panel (Overview, Applications, Garages, Users)
+│       ├── pages/             customer pages (Dashboard, Mechanics, MyBookings, Receipt, Profile, Sos, ...)
+│       │   │                  + AccountSettings (shared by admin & mechanic)
+│       │   ├── mechanic/      garage portal (Overview, Requests, Schedule, Calendar, Jobs map, SOS,
+│       │   │                  Services, Hours & status, Earnings, Customers + detail, Reviews, profile)
+│       │   └── admin/         admin panel (Overview, Applications, Garages, Bookings, SOS, Reviews,
+│       │                      Users, Messages, Announcements)
 │       ├── components/        Sidebar, PortalLayout, Modal, ...
 │       ├── context/           Auth (JWT + roles), Theme, Toasts, Confirm dialogs, Notifications
 │       └── styles/            original page CSS + portal.css + shared.css + theme.css
@@ -92,10 +94,17 @@ Requested ──garage accepts──> Accepted ──start──> InProgress ─
 - The customer chooses **Visit the garage** or **Come to me**. For doorstep jobs they pin their location on a map and add an address or landmark, and the server checks it's inside the mechanic's travel radius. The mechanic sees the customer on a map with the distance and a Google Maps directions button, and taps **I'm on my way** (status *On the way*) before starting.
 - The customer picks a free **slot** (the server computes them from hours, break, closures and **capacity**) and a timing preference:
   - **Exact time**, or
-  - **Flexible ± 15–60 min** (slider). The garage then picks an exact start time inside that window.
+  - **Flexible ± 15, 30, 45 or 60 min** (four boxes). The garage then picks an exact start time inside that window.
 - Overlapping jobs beyond the garage's capacity are refused. Each vehicle can have only one active booking.
-- **Online/offline switch** in every mechanic page header. **Temporary closure** (with a reopen date) auto-rejects requests in that period and reopens by itself. **Days off** block bookings on those dates. **Permanent closure** removes the garage from the map.
+- **Online/offline switch** in every mechanic page header. **Busy hours** (e.g. 2–4 PM) block just those slots. **Temporary closure** (with a reopen date) auto-rejects requests in that period and reopens by itself. **Days off** block bookings on those dates. **Permanent closure** removes the garage from the map.
 - Only customers with a **completed** booking can rate a garage, so ratings are real. Garages can reply to reviews. Admins can hide fake or abusive reviews, and the rating is recalculated without them.
+
+### After the job
+- The customer gets a **receipt** page (print / Save as PDF) and can **Book again** with one click.
+- My Bookings offers a **next service reminder** (3 / 6 / 12 months or a date), which lands on the Reminders page.
+
+### Profile photos (Multer)
+Everyone can upload a profile photo (JPG, PNG or WEBP, max 3 MB). Multer stores it in `uploads/<userId>/`; the type is checked by MIME type **and** extension, the old photo is deleted on change, and the stored path is never sent to the browser. Photos are served from `GET /api/avatars/:userId`.
 
 ### SOS
 A new SOS alerts every approved garage within `SOS_RADIUS_KM` that accepts SOS calls. The **first garage to accept** is assigned (atomic update), and the customer sees its name and phone. The customer can mark the SOS resolved or cancel it.
@@ -107,12 +116,12 @@ Every status change creates an in-app notification (bell icon, with a link to th
 
 | Who | Endpoints |
 |---|---|
-| Public | `GET /health`, `GET /public/stats`, `POST /auth/check-email`, `POST /auth/signup`, `POST /auth/login`, `POST /contact-messages` |
-| Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `PATCH /auth/me/email`, `GET /notifications`, `PATCH /notifications/...` |
-| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm&mode=workshop|doorstep`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
-| Mechanic (set-up, works while pending) | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PUT /mechanic/holidays`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability` (`untilReopened` = offline), `GET /mechanic/dashboard`, `GET /mechanic/earnings?days=` |
-| Mechanic (approved) | `GET /mechanic/bookings?scope=requests|upcoming|active|history`, `POST /mechanic/bookings/:id/accept·reject·propose·onway·start·complete·cancel`, `GET /mechanic/customers`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
-| Admin | `GET /admin/stats?days=` (KPIs, daily series, status breakdown, map points, activity feed), `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/bookings?status&mode&q&from&to`, `POST /admin/bookings/:id/cancel`, `GET /admin/sos?status=`, `POST /admin/sos/:id/resolve`, `GET /admin/reviews?filter&q`, `POST /admin/reviews/:id/hide·unhide`, `GET /admin/users?role&q&status`, `GET /admin/users/:id`, `POST /admin/users/:id/block·unblock`, `POST /admin/announce` |
+| Public | `GET /health`, `GET /public/stats`, `POST /auth/check-email`, `POST /auth/signup`, `POST /auth/login`, `POST /contact-messages`, `GET /avatars/:userId` |
+| Any signed-in user | `GET/PUT /auth/me`, `PUT /auth/me/password`, `PATCH /auth/me/settings`, `PATCH /auth/me/email`, `POST/DELETE /auth/me/avatar`, `GET /notifications`, `PATCH /notifications/...` |
+| Customer | `/dashboard`, `/vehicles`, `/documents`, `/reminders`, `GET /garages/nearby?lat&lng&radiusKm&mode=workshop|doorstep&vehicleType=car|bike|commercial`, `GET /garages/:id`, `GET /garages/:id/availability?date&serviceId`, `/mechanics/favorites`, `GET /geocode`, `GET/POST /bookings`, `PATCH /bookings/:id/time`, `POST /bookings/:id/proposal`, `/cancel`, `/review`, `/reminder`, `/reminder/skip`, `DELETE /bookings/:id`, `/sos` (+ `/cancel`, `/resolve`), `/contacts`, `/assistant/messages` |
+| Mechanic (set-up, works while pending) | `GET/POST/PUT /mechanic/garage`, `/mechanic/services`, `PUT /mechanic/hours`, `PUT /mechanic/holidays`, `PUT /mechanic/blocked`, `PATCH /mechanic/settings`, `PATCH /mechanic/availability` (`untilReopened` = offline), `GET /mechanic/dashboard`, `GET /mechanic/earnings?days=` |
+| Mechanic (approved) | `GET /mechanic/bookings?scope=requests|upcoming|active|history`, `POST /mechanic/bookings/:id/accept·reject·propose·onway·start·complete·cancel`, `GET /mechanic/calendar?month=`, `GET /mechanic/customers`, `GET /mechanic/customers/:id`, `GET /mechanic/reviews`, `POST /mechanic/reviews/:id/reply`, `GET /mechanic/sos`, `POST /mechanic/sos/:id/accept·decline·resolve` |
+| Admin | `GET /admin/stats?days=` (KPIs, daily series, status breakdown, map points, activity feed), `GET /admin/garages?status&q`, `GET /admin/garages/:id`, `POST /admin/garages/:id/approve·reject·suspend·reactivate`, `GET /admin/bookings?status&mode&q&from&to`, `POST /admin/bookings/:id/cancel`, `GET /admin/sos?status=`, `POST /admin/sos/:id/resolve`, `GET /admin/reviews?filter&q`, `POST /admin/reviews/:id/hide·unhide`, `GET /admin/users?role&q&status`, `GET /admin/users/:id`, `POST /admin/users/:id/block·unblock`, `POST /admin/announce`, `GET /admin/messages?filter&q`, `PATCH/DELETE /admin/messages/:id` |
 
 ## 6. Good to know
 - Map tiles and city search use **OpenStreetMap** (Leaflet + Nominatim), so they need internet access.

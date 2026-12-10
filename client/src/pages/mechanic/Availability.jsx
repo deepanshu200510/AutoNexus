@@ -220,6 +220,88 @@ function HolidaysCard() {
     );
 }
 
+/* ---------- Busy hours: block a few hours on a day ---------- */
+
+const fmt12 = t => {
+    const [h, m] = t.split(":").map(Number);
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+export const busyLabel = b => `${fmt12(b.start)} – ${fmt12(b.end)}`;
+const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/** Saves the whole busy-times list (the server drops past ones and declines clashing requests). */
+export function useSaveBlocked() {
+    const { setGarage } = useGarage();
+    const toast = useToast();
+    const [busy, setBusy] = useState(false);
+    const save = async next => {
+        setBusy(true);
+        try {
+            const data = await api("/mechanic/blocked", { method: "PUT", body: { blocks: next.map(({ date, start, end, reason }) => ({ date, start, end, reason })) } });
+            setGarage(data.garage);
+            toast(`${data.message}${data.declined ? ` ${data.declined} request(s) in that time were declined.` : ""}${data.acceptedClashes ? ` Heads up: ${data.acceptedClashes} accepted job(s) fall in a busy time.` : ""}`, Boolean(data.acceptedClashes), 6000);
+            emitDataChanged();
+            return true;
+        } catch (err) {
+            toast(err.message, true);
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+    return { save, busy };
+}
+
+/** Form + list. With `fixedDate` it only handles that day (used in the calendar). */
+export function BusyTimes({ fixedDate = null, compact = false }) {
+    const { garage } = useGarage();
+    const { save, busy } = useSaveBlocked();
+    const today = localToday();
+    const all = (garage.blockedSlots || []).filter(b => b.date >= today);
+    const list = fixedDate ? all.filter(b => b.date === fixedDate) : all;
+    const [form, setForm] = useState({ date: fixedDate || today, start: "14:00", end: "16:00", reason: "" });
+    const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
+    const add = async e => {
+        e.preventDefault();
+        const block = { ...form, date: fixedDate || form.date };
+        if (await save([...all, block])) setForm(f => ({ ...f, reason: "" }));
+    };
+    const remove = b => save(all.filter(x => !(x.date === b.date && x.start === b.start)));
+    return (
+        <>
+            <form className={`pt-busy-form${fixedDate ? " fixed" : ""}`} onSubmit={add}>
+                {!fixedDate && <label className="pt-field"><span>Day</span><input type="date" min={today} required value={form.date} onChange={set("date")} /></label>}
+                <label className="pt-field"><span>From</span><input type="time" step="900" required value={form.start} onChange={set("start")} /></label>
+                <label className="pt-field"><span>To</span><input type="time" step="900" required value={form.end} onChange={set("end")} /></label>
+                <label className="pt-field grow"><span>Reason <small>(optional)</small></span><input maxLength={80} placeholder="e.g. Buying parts" value={form.reason} onChange={set("reason")} /></label>
+                <button type="submit" className="pt-btn primary" disabled={busy}><i className="fas fa-ban" /> Block</button>
+            </form>
+            {list.length ? (
+                <ul className="pt-holiday-list">
+                    {list.map(b => (
+                        <li key={`${b.date}-${b.start}`}>
+                            <i className="fas fa-hourglass-half" />
+                            <span><strong>{fixedDate ? busyLabel(b) : `${new Date(`${b.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })} · ${busyLabel(b)}`}</strong>{b.reason && <small>{b.reason}</small>}</span>
+                            <button type="button" className="pt-btn sm ghost" aria-label="Remove busy time" disabled={busy} onClick={() => remove(b)}><i className="fas fa-xmark" /></button>
+                        </li>
+                    ))}
+                </ul>
+            ) : !compact && <p className="pt-help">No busy times planned.</p>}
+        </>
+    );
+}
+
+function BusyTimesCard() {
+    return (
+        <div className="pt-card">
+            <span className="pt-label">Busy hours</span>
+            <h2>Block a few hours</h2>
+            <p className="pt-help">Out for parts or a personal errand? Block that time and customers can't book it. The rest of the day stays open.</p>
+            <BusyTimes />
+        </div>
+    );
+}
+
 function HoursCard() {
     const { garage, setGarage } = useGarage();
     const toast = useToast();
@@ -282,6 +364,7 @@ export default function Availability() {
                 <div className="pt-stack">
                     <HoursCard />
                     <HolidaysCard />
+                    <BusyTimesCard />
                 </div>
                 <div className="pt-stack">
                     <StatusCard />

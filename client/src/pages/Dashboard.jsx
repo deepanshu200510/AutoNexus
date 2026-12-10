@@ -5,7 +5,7 @@ import dashboardCss from "../styles/pages/dashboard.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
 import VehicleForm, { formToPayload, validateVehicle } from "../components/VehicleForm";
-import { NotificationIconButton, ThemeButton } from "../components/TopbarActions";
+import { NotificationIconButton, ProfileShortcut, ThemeButton } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -190,7 +190,11 @@ export default function Dashboard() {
         .slice()
         .sort((a, b) => String(a.date || "9999-12-31").localeCompare(String(b.date || "9999-12-31")))
         .slice(0, 5);
-    const recentBookings = db.bookings.slice(0, 6);
+    // Upcoming / active bookings first (soonest first), then the latest finished ones.
+    const whenKey = b => `${b.confirmedDate || b.date} ${b.confirmedTime || b.time}`;
+    const upcomingList = db.bookings.filter(b => !FINISHED_BOOKINGS.includes(b.status)).sort((a, b) => whenKey(a).localeCompare(whenKey(b)));
+    const pastList = db.bookings.filter(b => FINISHED_BOOKINGS.includes(b.status));
+    const recentBookings = [...upcomingList, ...pastList].slice(0, 6);
     const docs = db.documents.slice(0, 5);
     const insuranceDays = active ? daysRemaining(active.insurance) : Infinity;
 
@@ -276,9 +280,7 @@ export default function Dashboard() {
                         <div className="live-pill"><span /> LIVE SYNC</div>
                         <NotificationIconButton />
                         <ThemeButton />
-                        <button className="profile-btn" type="button" aria-label="My profile" onClick={() => navigate("/profile")}>
-                            <i className="fas fa-user-circle" />
-                        </button>
+                        <ProfileShortcut className="profile-btn" button />
                     </div>
                 </header>
 
@@ -400,12 +402,12 @@ export default function Dashboard() {
                         <div className="panel-title">
                             <div>
                                 <span className="section-label">SERVICE</span>
-                                <h2>Recent Mechanic Bookings</h2>
+                                <h2>My Bookings</h2>
                             </div>
-                            <button className="text-link" type="button" onClick={() => navigate("/profile")}>All bookings</button>
+                            <button className="text-link" type="button" onClick={() => navigate("/bookings")}>All bookings</button>
                         </div>
                         {(inProgress || needsAnswer || nextAppointment) && (
-                            <button type="button" className={`an-next-appt${needsAnswer && !inProgress ? " attention" : ""}`} onClick={() => navigate("/profile")}>
+                            <button type="button" className={`an-next-appt${needsAnswer && !inProgress ? " attention" : ""}`} onClick={() => navigate("/bookings", { state: { openBooking: (inProgress || needsAnswer || nextAppointment).id } })}>
                                 <i className={`fas ${inProgress ? "fa-screwdriver-wrench" : needsAnswer ? "fa-clock-rotate-left" : "fa-calendar-check"}`} />
                                 <span>
                                     {inProgress ? <><strong>{inProgress.status === "OnTheWay" ? "Your mechanic is on the way" : "Work in progress"}</strong> {inProgress.service} · {inProgress.mechanic}</>
@@ -423,7 +425,7 @@ export default function Dashboard() {
                                 <tbody id="bookingTable">
                                     {recentBookings.length ? recentBookings.map(booking => (
                                         <tr key={booking.id}>
-                                            <td><strong>{booking.mechanic || "Mechanic"}</strong></td>
+                                            <td><strong>{booking.mechanic || "Mechanic"}</strong>{!FINISHED_BOOKINGS.includes(booking.status) && <small className="an-upcoming-tag">Upcoming</small>}</td>
                                             <td>{booking.vehicleName || "--"}</td>
                                             <td>{formatDate(booking.confirmedDate || booking.date)}</td>
                                             <td><StatusBadge status={booking.status} /></td>
@@ -433,7 +435,7 @@ export default function Dashboard() {
                                                         <i className="fas fa-trash" />
                                                     </button>
                                                 ) : (
-                                                    <button className="row-delete-btn neutral" type="button" title="View booking" aria-label="View booking" onClick={() => navigate("/profile")}>
+                                                    <button className="row-delete-btn neutral" type="button" title="View booking" aria-label="View booking" onClick={() => navigate("/bookings", { state: { openBooking: booking.id } })}>
                                                         <i className="fas fa-chevron-right" />
                                                     </button>
                                                 )}

@@ -287,7 +287,7 @@ exports.updateAvailability = asyncHandler(async (req, res) => {
             b.cancelReason = b.rejectionReason;
             b.log(b.status, "mechanic", b.rejectionReason);
             await b.save();
-            await notify(b.user, { type: "Booking", title: `${garage.garageName} can't take your booking`, detail: b.rejectionReason, link: "/profile", email: true });
+            await notify(b.user, { type: "Booking", title: `${garage.garageName} can't take your booking`, detail: b.rejectionReason, link: "/bookings", email: true });
         }
     }
 
@@ -402,7 +402,7 @@ exports.accept = asyncHandler(async (req, res) => {
         type: "Booking",
         title: `${req.garage.garageName} accepted your booking`,
         detail: `${booking.service} confirmed for ${when(booking.date, time)}.`,
-        link: "/profile",
+        link: "/bookings",
         email: true
     });
     res.json({ message: "Booking accepted.", booking });
@@ -437,8 +437,8 @@ exports.propose = asyncHandler(async (req, res) => {
     await notify(booking.user, {
         type: "Booking",
         title: `${req.garage.garageName} suggested another time`,
-        detail: `Can you come on ${when(date, time)} instead? Accept or decline in My Profile.`,
-        link: "/profile",
+        detail: `Can you come on ${when(date, time)} instead? Accept or decline in My Bookings.`,
+        link: "/bookings",
         email: true
     });
     res.json({ message: "New time sent to the customer.", booking });
@@ -452,7 +452,7 @@ exports.onTheWay = asyncHandler(async (req, res) => {
     booking.set({ status: "OnTheWay", onTheWayAt: new Date() });
     booking.log("OnTheWay", "mechanic", "Mechanic is on the way");
     await booking.save();
-    await notify(booking.user, { type: "Booking", title: `${req.garage.garageName} is on the way 🚗`, detail: `Your mechanic is heading to ${booking.serviceLocation ? booking.serviceLocation.address : "your location"}. Keep your phone handy.`, link: "/profile", email: true });
+    await notify(booking.user, { type: "Booking", title: `${req.garage.garageName} is on the way 🚗`, detail: `Your mechanic is heading to ${booking.serviceLocation ? booking.serviceLocation.address : "your location"}. Keep your phone handy.`, link: "/bookings", email: true });
     res.json({ message: "Customer told you're on the way.", booking });
 });
 
@@ -463,7 +463,7 @@ exports.start = asyncHandler(async (req, res) => {
     booking.set({ status: "InProgress", startedAt: new Date() });
     booking.log("InProgress", "mechanic", "Work started");
     await booking.save();
-    await notify(booking.user, { type: "Booking", title: "Work has started", detail: `${req.garage.garageName} started on your ${booking.service}.`, link: "/profile" });
+    await notify(booking.user, { type: "Booking", title: "Work has started", detail: `${req.garage.garageName} started on your ${booking.service}.`, link: "/bookings" });
     res.json({ message: "Job started.", booking });
 });
 
@@ -480,8 +480,8 @@ exports.complete = asyncHandler(async (req, res) => {
     await notify(booking.user, {
         type: "Booking",
         title: "Your service is complete ✅",
-        detail: `${req.garage.garageName} finished your ${booking.service}. Final bill: ₹${amount.toLocaleString("en-IN")}. Rate your experience in My Profile.`,
-        link: "/profile",
+        detail: `${req.garage.garageName} finished your ${booking.service}. Final bill: ₹${amount.toLocaleString("en-IN")}. Rate your experience in My Bookings.`,
+        link: "/bookings",
         email: true
     });
     res.json({ message: "Job completed.", booking });
@@ -536,7 +536,7 @@ exports.replyReview = asyncHandler(async (req, res) => {
     booking.review.reply = reply.slice(0, 1000);
     booking.review.repliedAt = new Date();
     await booking.save();
-    await notify(booking.user, { type: "Review", title: `${req.garage.garageName} replied to your review`, detail: reply.slice(0, 140), link: "/profile" });
+    await notify(booking.user, { type: "Review", title: `${req.garage.garageName} replied to your review`, detail: reply.slice(0, 140), link: "/bookings" });
     res.json({ message: "Reply posted.", booking });
 });
 
@@ -570,6 +570,115 @@ exports.updateHolidays = asyncHandler(async (req, res) => {
     }
     const clashes = await Booking.countDocuments({ garage: req.garage._id, status: { $in: ["Accepted", "OnTheWay"] }, confirmedDate: { $in: [...seen] } });
     res.json({ message: "Days off saved.", garage: req.garage, declined: pending.length, acceptedOnDaysOff: clashes });
+});
+
+/* ---------------- Busy hours (block a few hours) ---------------- */
+
+// PUT /api/mechanic/blocked   body: { blocks: [{ date, start, end, reason }] }
+exports.updateBlocked = asyncHandler(async (req, res) => {
+    const list = Array.isArray(req.body.blocks) ? req.body.blocks : null;
+    if (!list) throw new ApiError(400, "Send a list of busy times.");
+    const now = schedule.localNow();
+    const clean = [];
+    for (const b of list) {
+        const date = String(b.date || "");
+        const start = String(b.start || "");
+        const end = String(b.end || "");
+        if (!isDateString(date) || !isTimeString(start) || !isTimeString(end)) throw new ApiError(400, "Each busy time needs a date, a start and an end time.");
+        if (schedule.toMinutes(end) <= schedule.toMinutes(start)) throw new ApiError(400, "The end time must be after the start time.");
+        if (date < now.date || (date === now.date && schedule.toMinutes(end) <= now.minutes)) continue; // already over
+        const overlaps = clean.some(c => c.date === date && schedule.toMinutes(start) < schedule.toMinutes(c.end) && schedule.toMinutes(end) > schedule.toMinutes(c.start));
+        if (overlaps) throw new ApiError(400, `Two busy times overlap on ${date}. Merge them into one.`);
+        clean.push({ date, start, end, reason: String(b.reason || "").trim().slice(0, 80) });
+    }
+    if (clean.length > 100) throw new ApiError(400, "You can plan up to 100 busy times at a time.");
+    req.garage.blockedSlots = clean.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    await req.garage.save();
+
+    // New requests that fall inside a busy time are declined automatically; accepted jobs are only reported.
+    const pending = await Booking.find({ garage: req.garage._id, status: "Requested", date: { $in: clean.map(c => c.date) } });
+    let declined = 0;
+    for (const bk of pending) {
+        const start = schedule.toMinutes(bk.time);
+        const flex = bk.timeMode === "flexible" ? bk.flexMinutes : 0;
+        // Only decline if no start time in the customer's window is still free of the block.
+        const free = [];
+        for (let m = start - flex; m <= start + flex; m += 15) if (!schedule.blockedAt(req.garage, bk.date, m, bk.durationMins)) free.push(m);
+        if (free.length) continue;
+        bk.set({ status: "Rejected", rejectionReason: "The mechanic is busy at that time.", expiresAt: null });
+        bk.log("Rejected", "mechanic", "Busy at that time");
+        await bk.save();
+        declined += 1;
+        await notify(bk.user, { type: "Booking", title: `${req.garage.garageName} is busy then`, detail: "Your request was declined automatically. Try another time.", link: "/mechanics", email: true });
+    }
+    const jobs = await Booking.find({ garage: req.garage._id, status: { $in: schedule.ACTIVE_JOB_STATUSES }, confirmedDate: { $in: clean.map(c => c.date) } });
+    const clashes = jobs.filter(j => schedule.blockedAt(req.garage, j.confirmedDate, schedule.toMinutes(j.confirmedTime), j.durationMins)).length;
+    res.json({ message: "Busy times saved.", garage: req.garage, declined, acceptedClashes: clashes });
+});
+
+/* ---------------- Calendar ---------------- */
+
+// GET /api/mechanic/calendar?month=YYYY-MM  - every booking that month + days off + busy times
+exports.calendar = asyncHandler(async (req, res) => {
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || "")) ? req.query.month : schedule.localNow().date.slice(0, 7);
+    const from = `${month}-01`;
+    const to = `${month}-31`;
+    const bookings = await Booking.find({
+        garage: req.garage._id,
+        status: { $nin: ["Expired"] },
+        $or: [{ confirmedDate: { $gte: from, $lte: to } }, { confirmedDate: "", date: { $gte: from, $lte: to } }]
+    }).sort({ confirmedTime: 1, time: 1 });
+    res.json({
+        month,
+        bookings,
+        holidays: (req.garage.holidays || []).filter(h => h.date >= from && h.date <= to),
+        blocked: (req.garage.blockedSlots || []).filter(b => b.date >= from && b.date <= to),
+        workingHours: req.garage.workingHours
+    });
+});
+
+/* ---------------- Customer detail ---------------- */
+
+// GET /api/mechanic/customers/:id  - one customer's history with you (only customers you've served or accepted)
+exports.customerDetail = asyncHandler(async (req, res) => {
+    const bookings = await Booking.find({ garage: req.garage._id, user: req.params.id }).sort({ createdAt: -1 });
+    const served = bookings.some(b => ["Accepted", "OnTheWay", "InProgress", "Completed"].includes(b.status));
+    if (!served) throw new ApiError(404, "Customer not found.");
+    const user = await User.findById(req.params.id).select("name phone location avatar createdAt");
+    const done = bookings.filter(b => b.status === "Completed");
+    const vehicles = new Map();
+    bookings.forEach(b => {
+        if (!b.vehicleName) return;
+        const v = vehicles.get(b.vehicleName) || { name: b.vehicleName, visits: 0, lastVisit: null };
+        if (b.status === "Completed") {
+            v.visits += 1;
+            if (!v.lastVisit || b.completedAt > v.lastVisit) v.lastVisit = b.completedAt;
+        }
+        vehicles.set(b.vehicleName, v);
+    });
+    const latest = bookings[0];
+    const rated = done.filter(b => b.rating);
+    res.json({
+        customer: {
+            id: req.params.id,
+            name: (user && user.name) || latest.customerName || "Customer",
+            phone: latest.customerPhone || (user && user.phone) || "",
+            city: (user && user.location) || "",
+            avatar: (user && user.avatar) || "",
+            memberSince: user ? user.createdAt : null
+        },
+        stats: {
+            bookings: bookings.length,
+            completed: done.length,
+            spent: done.reduce((sum, b) => sum + (b.amount || 0), 0),
+            cancelled: bookings.filter(b => b.status === "Cancelled").length,
+            avgRating: rated.length ? Number((rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1)) : null,
+            firstVisit: done.length ? done[done.length - 1].completedAt : null,
+            lastVisit: done.length ? done[0].completedAt : null
+        },
+        vehicles: [...vehicles.values()],
+        bookings
+    });
 });
 
 /* ---------------- Earnings ---------------- */

@@ -13,7 +13,11 @@ const contactMessageSchema = new mongoose.Schema(
             match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Invalid email address"]
         },
         vehicleModel: { type: String, default: "", trim: true, maxlength: 80 },
-        message: { type: String, required: [true, "Please describe your issue"], trim: true, maxlength: 3000 }
+        message: { type: String, required: [true, "Please describe your issue"], trim: true, maxlength: 3000 },
+        // Admin inbox
+        read: { type: Boolean, default: false, index: true },
+        archived: { type: Boolean, default: false },
+        repliedAt: { type: Date, default: null }
     },
     { timestamps: true }
 );

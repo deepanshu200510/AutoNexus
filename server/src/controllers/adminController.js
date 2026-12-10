@@ -11,6 +11,7 @@ const { sendStoredFile } = require("../utils/files");
 const { notify } = require("../utils/notify");
 const { refreshGarageRating } = require("../utils/bookingFlow");
 const Vehicle = require("../models/Vehicle");
+const ContactMessage = require("../models/ContactMessage");
 const env = require("../config/env");
 
 const DAY = 86400000;
@@ -26,7 +27,7 @@ exports.stats = asyncHandler(async (req, res) => {
     const since = new Date(Date.now() - (days - 1) * DAY);
     since.setUTCHours(0, 0, 0, 0);
 
-    const [customers, mechanics, blocked, garagesAll, bookingsAll, activeSos, recentUsers, recentSos, recentBookings] = await Promise.all([
+    const [customers, mechanics, blocked, garagesAll, bookingsAll, activeSos, recentUsers, recentSos, recentBookings, unreadMessages] = await Promise.all([
         User.countDocuments({ role: "customer", emailVerified: true }),
         User.countDocuments({ role: "mechanic", emailVerified: true }),
         User.countDocuments({ role: { $ne: "admin" }, status: "blocked" }),
@@ -35,7 +36,8 @@ exports.stats = asyncHandler(async (req, res) => {
         SosEvent.countDocuments({ status: { $in: SosEvent.ACTIVE } }),
         User.find({ role: { $ne: "admin" }, emailVerified: true }).sort({ createdAt: -1 }).limit(8).select("name role createdAt"),
         SosEvent.find({}).sort({ createdAt: -1 }).limit(6).select("type status customerName garageName createdAt"),
-        Booking.find({}).sort({ updatedAt: -1 }).limit(10).select("status mechanic service customerName updatedAt serviceMode")
+        Booking.find({}).sort({ updatedAt: -1 }).limit(10).select("status mechanic service customerName updatedAt serviceMode"),
+        ContactMessage.countDocuments({ read: false, archived: { $ne: true } })
     ]);
 
     const count = (list, fn) => list.filter(fn).length;
@@ -98,7 +100,8 @@ exports.stats = asyncHandler(async (req, res) => {
             doorstepBookings: count(bookingsAll, b => b.serviceMode === "doorstep"),
             revenue,
             completionRate: bookingsAll.length ? Math.round((completed.length / bookingsAll.length) * 100) : 0,
-            activeSos
+            activeSos,
+            unreadMessages
         },
         series,
         statusBreakdown,
@@ -327,7 +330,7 @@ exports.cancelBooking = asyncHandler(async (req, res) => {
     booking.log("Cancelled", "admin", reason);
     await booking.save();
     const msg = { type: "Booking", title: "Booking cancelled by AutoNexus", detail: `${booking.service} (${booking.mechanic}) was cancelled. Reason: ${reason}`, email: true };
-    await notify(booking.user, { ...msg, link: "/profile" });
+    await notify(booking.user, { ...msg, link: "/bookings" });
     await notify(booking.mechanicUser, { ...msg, link: "/mechanic/schedule" });
     res.json({ message: "Booking cancelled. Both sides were notified.", booking });
 });
@@ -391,4 +394,44 @@ exports.announce = asyncHandler(async (req, res) => {
     const users = await User.find({ role: { $in: roles }, status: "active" }).select("_id role");
     await Promise.all(users.map(u => notify(u._id, { type: "Announcement", title: title.slice(0, 100), detail: message.slice(0, 500), link: u.role === "mechanic" ? "/mechanic" : "/dashboard" })));
     res.json({ message: `Announcement sent to ${users.length} user${users.length === 1 ? "" : "s"}.`, sent: users.length });
+});
+
+/* ---------------- Contact messages (landing page form) ---------------- */
+
+// GET /api/admin/messages?filter=unread|all|archived&q=
+exports.listMessages = asyncHandler(async (req, res) => {
+    const filter = {};
+    if (req.query.filter === "archived") filter.archived = true;
+    else {
+        filter.archived = { $ne: true };
+        if (req.query.filter === "unread") filter.read = false;
+    }
+    if (req.query.q) {
+        const rx = new RegExp(escapeRegex(String(req.query.q).trim()), "i");
+        filter.$or = [{ name: rx }, { email: rx }, { message: rx }, { vehicleModel: rx }];
+    }
+    const [messages, unread, total] = await Promise.all([
+        ContactMessage.find(filter).sort({ createdAt: -1 }).limit(300),
+        ContactMessage.countDocuments({ read: false, archived: { $ne: true } }),
+        ContactMessage.countDocuments({ archived: { $ne: true } })
+    ]);
+    res.json({ messages, unread, total });
+});
+
+// PATCH /api/admin/messages/:id   body: { read?, archived?, replied? }
+exports.updateMessage = asyncHandler(async (req, res) => {
+    const msg = await ContactMessage.findById(req.params.id);
+    if (!msg) throw new ApiError(404, "Message not found.");
+    if (typeof req.body.read === "boolean") msg.read = req.body.read;
+    if (typeof req.body.archived === "boolean") { msg.archived = req.body.archived; if (req.body.archived) msg.read = true; }
+    if (req.body.replied === true) { msg.repliedAt = new Date(); msg.read = true; }
+    await msg.save();
+    res.json({ message: req.body.archived ? "Message archived." : req.body.archived === false ? "Moved back to the inbox." : "Message updated.", contact: msg });
+});
+
+// DELETE /api/admin/messages/:id
+exports.deleteMessage = asyncHandler(async (req, res) => {
+    const msg = await ContactMessage.findByIdAndDelete(req.params.id);
+    if (!msg) throw new ApiError(404, "Message not found.");
+    res.json({ message: "Message deleted." });
 });

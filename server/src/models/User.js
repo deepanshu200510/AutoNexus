@@ -30,6 +30,8 @@ const userSchema = new mongoose.Schema(
         gender: { type: String, enum: ["", "Male", "Female", "Other", "Prefer not to say"], default: "" },
         dob: { type: String, default: "", validate: optionalDate },
         avatar: { type: String, default: "" },
+        // Profile photo uploaded with Multer (path inside the uploads folder); `avatar` is its public URL.
+        avatarFile: { type: String, default: "", private: true },
 
         // Sign-in: email + password (hashed with bcrypt).
         passwordHash: { type: String, select: false, private: true },

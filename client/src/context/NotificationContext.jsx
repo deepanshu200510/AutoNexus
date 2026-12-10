@@ -76,7 +76,7 @@ export function NotificationProvider({ children }) {
                         {items.length ? items.map(n => (
                             <div className="shared-notification-item" key={n.key}>
                                 {n.link ? (
-                                    <Link to={n.link} onClick={() => setIsOpen(false)}>
+                                    <Link to={n.link === "/profile" ? "/bookings" : n.link} onClick={() => setIsOpen(false)}>
                                         <strong>{n.title}</strong>
                                         <span>{n.type} • {n.detail}</span>
                                     </Link>

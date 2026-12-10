@@ -1,6 +1,6 @@
 const express = require("express");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
-const { documentUpload, garageUpload } = require("../middleware/upload");
+const { documentUpload, garageUpload, avatarUpload } = require("../middleware/upload");
 const rateLimit = require("../middleware/rateLimit");
 
 const auth = require("../controllers/authController");
@@ -33,6 +33,7 @@ router.post("/auth/check-email", codeLimiter, auth.checkEmail);
 router.post("/auth/signup", authLimiter, auth.signup);
 router.post("/auth/login", authLimiter, auth.login);
 router.post("/contact-messages", contactLimiter, contactMessages.create);
+router.get("/avatars/:userId", auth.avatar);
 
 /* =========================================================
    ANY SIGNED-IN USER (customer, mechanic or admin)
@@ -44,6 +45,8 @@ router.put("/auth/me", auth.updateProfile);
 router.put("/auth/me/password", auth.changePassword);
 router.patch("/auth/me/settings", auth.updateSettings);
 router.patch("/auth/me/email", authLimiter, auth.changeEmail);
+router.post("/auth/me/avatar", avatarUpload, auth.uploadAvatar);
+router.delete("/auth/me/avatar", auth.removeAvatar);
 
 router.get("/notifications", notifications.list);
 router.patch("/notifications/read-all", notifications.markAllRead);
@@ -77,6 +80,9 @@ adminRouter.get("/reviews", admin.listReviews);
 adminRouter.post("/reviews/:id/hide", admin.hideReview);
 adminRouter.post("/reviews/:id/unhide", admin.unhideReview);
 adminRouter.post("/announce", admin.announce);
+adminRouter.get("/messages", admin.listMessages);
+adminRouter.patch("/messages/:id", admin.updateMessage);
+adminRouter.delete("/messages/:id", admin.deleteMessage);
 router.use("/admin", adminRouter);
 
 /* =========================================================
@@ -98,6 +104,7 @@ mech.put("/services/:serviceId", garage.updateService);
 mech.delete("/services/:serviceId", garage.removeService);
 mech.put("/hours", garage.updateHours);
 mech.put("/holidays", garage.updateHolidays);
+mech.put("/blocked", garage.updateBlocked);
 mech.patch("/settings", garage.updateSettings);
 mech.patch("/availability", garage.updateAvailability);
 mech.get("/earnings", garage.earnings);
@@ -111,7 +118,9 @@ mech.post("/bookings/:id/propose", garage.propose);
 mech.post("/bookings/:id/start", garage.start);
 mech.post("/bookings/:id/complete", garage.complete);
 mech.post("/bookings/:id/cancel", garage.cancel);
+mech.get("/calendar", garage.calendar);
 mech.get("/customers", garage.customers);
+mech.get("/customers/:id", garage.customerDetail);
 mech.get("/reviews", garage.reviews);
 mech.post("/reviews/:id/reply", garage.replyReview);
 mech.get("/sos", sos.mechanicList);
@@ -161,6 +170,8 @@ customer.patch("/bookings/:id/time", bookings.changeTime);
 customer.post("/bookings/:id/proposal", bookings.respondToProposal);
 customer.post("/bookings/:id/cancel", bookings.cancel);
 customer.post("/bookings/:id/review", bookings.review);
+customer.post("/bookings/:id/reminder", bookings.followUpReminder);
+customer.post("/bookings/:id/reminder/skip", bookings.skipFollowUp);
 customer.delete("/bookings/:id", bookings.remove);
 
 customer.get("/sos", sos.list);

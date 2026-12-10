@@ -39,11 +39,9 @@ export function AdminGarages({ queue = false }) {
     return (
         <>
             <PortalHeader eyebrow="Admin panel" title={queue ? "Applications" : "Garages & mechanics"}
-                subtitle={queue ? "New registrations from garages and individual mechanics. Check the documents, then approve or reject with a reason." : "Every garage and mechanic on the platform."}>
-                <input className="pt-input" type="search" placeholder="Search name, city, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search garages" />
-                {!queue && <button type="button" className="pt-btn sm" disabled={!garages.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>}
-            </PortalHeader>
+                subtitle={queue ? "New registrations from garages and individual mechanics. Check the documents, then approve or reject with a reason." : "Every garage and mechanic on the platform."} />
             <div className="pt-filters">
+                <input className="pt-input" type="search" placeholder="Search name, city, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search garages" />
                 {!queue && (
                     <div className="pt-tabs" role="tablist">
                         {["all", "pending", "approved", "rejected", "suspended"].map(key => (
@@ -58,6 +56,7 @@ export function AdminGarages({ queue = false }) {
                         <button key={key} type="button" role="tab" aria-selected={type === key} className={type === key ? "active" : ""} onClick={() => setType(key)}>{label}</button>
                     ))}
                 </div>
+                {!queue && <button type="button" className="pt-btn sm pt-push" disabled={!garages.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>}
             </div>
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : garages.length ? (
                 <div className="pt-card pt-table-wrap">
@@ -170,17 +169,16 @@ export function AdminUsers() {
 
     return (
         <>
-            <PortalHeader eyebrow="Admin panel" title="Users" subtitle="Customer and mechanic accounts. Click a row for details.">
-                <input className="pt-input" type="search" placeholder="Search name, email, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search users" />
-                <button type="button" className="pt-btn sm" disabled={!users.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>
-            </PortalHeader>
+            <PortalHeader eyebrow="Admin panel" title="Users" subtitle="Customer and mechanic accounts. Click a row for details." />
             <div className="pt-filters">
+                <input className="pt-input" type="search" placeholder="Search name, email, phone" value={q} onChange={e => setQ(e.target.value)} aria-label="Search users" />
                 <div className="pt-tabs" role="tablist">
                     {[["customer", "Customers"], ["mechanic", "Mechanics"]].map(([key, label]) => (
                         <button key={key} type="button" role="tab" aria-selected={role === key} className={role === key ? "active" : ""} onClick={() => setRole(key)}>{label}</button>
                     ))}
                 </div>
                 <label className="pt-inline-field"><input type="checkbox" checked={blockedOnly} onChange={e => setBlockedOnly(e.target.checked)} /> Blocked only</label>
+                <button type="button" className="pt-btn sm pt-push" disabled={!users.length} onClick={exportCsv}><i className="fas fa-file-csv" /> Export CSV</button>
             </div>
             {loading && !data ? <Empty icon="fa-spinner fa-spin" title="Loading…" /> : users.length ? (
                 <div className="pt-card pt-table-wrap">

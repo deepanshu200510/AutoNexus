@@ -93,6 +93,16 @@ const garageSchema = new mongoose.Schema(
             type: [{ _id: false, date: { type: String, required: true }, reason: { type: String, default: "", maxlength: 80 } }],
             default: []
         },
+        // Busy for a few hours on a date (e.g. "2–4 PM, at the parts market"): no bookings in that window.
+        blockedSlots: {
+            type: [{
+                date: { type: String, required: true },
+                start: { type: String, required: true },
+                end: { type: String, required: true },
+                reason: { type: String, default: "", maxlength: 80 }
+            }],
+            default: []
+        },
 
         ratingAvg: { type: Number, default: 0 },
         ratingCount: { type: Number, default: 0 },

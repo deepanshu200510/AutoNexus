@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "../context/NotificationContext";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 
 /*
  * Small building blocks for each page's top-right corner. The markup matches
@@ -40,12 +41,18 @@ export function ThemeButton() {
     );
 }
 
-export function ProfileShortcut({ className = "profile" }) {
+// Top-right profile button: shows the uploaded profile photo when there is one.
+export function ProfileShortcut({ className = "profile", button = false }) {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const face = user && user.avatar
+        ? <img className="an-face" src={user.avatar} alt="" referrerPolicy="no-referrer" />
+        : <i className="fas fa-user-circle" />;
+    if (button) return <button className={`${className}${user && user.avatar ? " has-photo" : ""}`} type="button" aria-label="My profile" onClick={() => navigate("/profile")}>{face}</button>;
     return (
-        <div className={className} role="link" tabIndex={0} aria-label="My profile"
+        <div className={`${className}${user && user.avatar ? " has-photo" : ""}`} role="link" tabIndex={0} aria-label="My profile"
             onClick={() => navigate("/profile")} onKeyDown={e => e.key === "Enter" && navigate("/profile")}>
-            <i className="fas fa-user-circle" />
+            {face}
         </div>
     );
 }
