@@ -291,7 +291,8 @@ select {
 
 .vehicle-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    /* auto-fill (not auto-fit): one vehicle takes one column instead of stretching across the page */
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     gap: 24px
 }
 
@@ -862,3 +863,6 @@ select {
         grid-template-columns: 1fr
     }
 }
+/* One row of actions on the narrower grid cards */
+.vehicle-actions { flex-wrap: nowrap; }
+.vehicle-actions button { min-width: 0; white-space: nowrap; }

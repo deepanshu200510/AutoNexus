@@ -3,7 +3,7 @@ import usePageStyles from "../hooks/usePageStyles";
 import documentsCss from "../styles/pages/documents.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
-import { NotificationBell, ProfileShortcut, TopSearch } from "../components/TopbarActions";
+import { NotificationBell, ProfileShortcut } from "../components/TopbarActions";
 import { api, emitDataChanged, fetchBlob } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
@@ -278,7 +278,6 @@ export default function Documents() {
                         <p>Keep your vehicle documents safe, organised and easy to access.</p>
                     </div>
                     <div className="top-right">
-                        <TopSearch value={query} onChange={setQuery} />
                         <NotificationBell />
                         <ProfileShortcut />
                     </div>

@@ -21,6 +21,7 @@
 - **Messages** inbox for the home-page Contact form: unread badge in the menu, Inbox / Unread / Archived, search, reply by email (marks it replied), mark unread, archive and delete.
 
 ### Customers
+- **Profile menu on every customer page:** the top-right icon is now your photo (or initials). It opens a menu with your name and email, My Profile, My Bookings, a Light/Dark mode switch and Log out. It's the same on all pages (the Dashboard's separate theme button and the duplicate top search bars on Vehicles, Documents and Reminders were removed; each page keeps its own search box). On phones the menu opens full-width under the button. The sidebar Logout stays as a backup.
 - Sidebar: **Find Mechanics** (renamed) and a new **My Bookings** page.
 - **My Bookings**: upcoming bookings first, stats (active, completed, total spent, to review), search and filters, **Book again** (opens the booking form with the same garage, service, vehicle and doorstep address), **Receipt**, and details.
 - **Receipt**: a clean printable page (works in light and dark mode). *Download / print* uses the browser's Save as PDF.

@@ -65,6 +65,17 @@ function withinHours(garage, date, startMins, durationMins = 0) {
     return true;
 }
 
+// A "busy" block the mechanic set that overlaps [start, start+duration) on that date, or null.
+function blockedAt(garage, date, startMins, durationMins = 0) {
+    const end = startMins + Math.max(durationMins, 1);
+    return (garage.blockedSlots || []).find(b => {
+        if (b.date !== date) return false;
+        const bs = toMinutes(b.start);
+        const be = toMinutes(b.end);
+        return bs !== null && be !== null && startMins < be && end > bs;
+    }) || null;
+}
+
 // Closed by the owner at that moment?
 function closedByOwner(garage, at) {
     if (garage.availability === "permanently_closed") return true;
@@ -121,6 +132,8 @@ function checkSlot(garage, bookings, date, timeStr, durationMins, { excludeId, n
     if (at <= now) return { ok: false, reason: "That time has already passed." };
     if (closedByOwner(garage, at)) return { ok: false, reason: "The garage is closed at that time." };
     if (!withinHours(garage, date, start, durationMins)) return { ok: false, reason: "That's outside the garage's working hours." };
+    const block = blockedAt(garage, date, start, durationMins);
+    if (block) return { ok: false, reason: `The mechanic is busy from ${block.start} to ${block.end}.`, blocked: true };
     const used = overlapping(bookings, date, start, durationMins, excludeId);
     const free = garage.capacity - used;
     if (free <= 0) return { ok: false, reason: "The garage is fully booked at that time.", free: 0 };
@@ -165,7 +178,7 @@ function daySlots(garage, bookings, date, durationMins, now = new Date()) {
     for (let m = Math.ceil(open / 30) * 30; m + durationMins <= close; m += 30) {
         const t = fromMinutes(m);
         const result = checkSlot(garage, bookings, date, t, durationMins, { now });
-        slots.push({ time: t, available: result.ok, free: result.ok ? result.free : 0, reason: result.ok ? undefined : result.reason });
+        slots.push({ time: t, available: result.ok, free: result.ok ? result.free : 0, reason: result.ok ? undefined : result.reason, blocked: result.blocked || undefined });
     }
     return slots;
 }
@@ -194,6 +207,7 @@ module.exports = {
     localNow,
     hoursFor,
     holidayOn,
+    blockedAt,
     withinHours,
     closedByOwner,
     effectiveAvailability,

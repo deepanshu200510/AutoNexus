@@ -109,11 +109,12 @@ export default function MechanicArea() {
     else if (status === "suspended") nav = [{ to: "/mechanic", icon: "fa-ban", label: "Account status", exact: true }];
     else {
         nav = [
-            { to: "/mechanic", icon: "fa-gauge-high", label: "Overview", exact: true },
-            { to: "/mechanic/requests", icon: "fa-inbox", label: "Requests", badge: data.badges.requests },
-            { to: "/mechanic/schedule", icon: "fa-calendar-check", label: "Schedule" },
+            { to: "/mechanic", icon: "fa-gauge-high", label: "Overview", exact: true, mobile: true },
+            { to: "/mechanic/requests", icon: "fa-inbox", label: "Requests", badge: data.badges.requests, mobile: true },
+            { to: "/mechanic/schedule", icon: "fa-calendar-check", label: "Schedule", mobile: true },
+            { to: "/mechanic/calendar", icon: "fa-calendar-days", label: "Calendar" },
             { to: "/mechanic/map", icon: "fa-map-location-dot", label: "Jobs map" },
-            { to: "/mechanic/sos", icon: "fa-triangle-exclamation", label: "SOS alerts", badge: data.badges.sos },
+            { to: "/mechanic/sos", icon: "fa-triangle-exclamation", label: "SOS alerts", mobileLabel: "SOS", badge: data.badges.sos, mobile: true },
             { to: "/mechanic/services", icon: "fa-screwdriver-wrench", label: "Services" },
             { to: "/mechanic/availability", icon: "fa-clock", label: "Hours & status" },
             { to: "/mechanic/earnings", icon: "fa-indian-rupee-sign", label: "Earnings" },
@@ -126,7 +127,9 @@ export default function MechanicArea() {
     return (
         <GarageContext.Provider value={data}>
             <PortalLayout role="mechanic" nav={nav} areaLabel={g && !g.offersWorkshop ? "Mechanic partner" : "Garage partner"}
-                headerExtra={g ? <OnlineSwitch garage={g} setGarage={data.setGarage} /> : null} />
+                headerExtra={g ? <OnlineSwitch garage={g} setGarage={data.setGarage} /> : null}
+                accountPath="/mechanic/account"
+                menuLinks={g && status !== "suspended" ? [{ to: "/mechanic/profile", icon: g.offersWorkshop ? "fa-store" : "fa-id-badge", label: name }] : []} />
         </GarageContext.Provider>
     );
 }

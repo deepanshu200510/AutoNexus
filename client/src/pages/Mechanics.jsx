@@ -53,7 +53,7 @@ const plusDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString()
  * Book a real garage: service → vehicle → date → free slot → exact or flexible time.
  * Exported so other pages (e.g. "Book again" in Profile) can reuse it.
  */
-export function BookingModal({ garage, vehicles, onClose, initialServiceId, origin }) {
+export function BookingModal({ garage, vehicles, onClose, initialServiceId, origin, initialVehicle, initialSpot, initialMode }) {
     const toast = useToast();
     const navigate = useNavigate();
     const active = getActiveVehicle(vehicles);
@@ -61,16 +61,16 @@ export function BookingModal({ garage, vehicles, onClose, initialServiceId, orig
     const today = todayISO();
     const [form, setForm] = useState({
         serviceId: initialServiceId || (services[0] && services[0].id) || "",
-        vehicle: active ? active.id : "",
+        vehicle: (initialVehicle && vehicles.some(v => v.id === initialVehicle) && initialVehicle) || (active ? active.id : ""),
         date: today,
         time: "",
         timeMode: "strict",
         flexMinutes: 30,
         notes: "",
         // Garages that only come to you start on doorstep; everyone else on "visit the garage".
-        serviceMode: garage.offersDoorstep && (!garage.offersWorkshop || (garage.comesToYou && !garage.visitable)) ? "doorstep" : "workshop"
+        serviceMode: (initialMode === "doorstep" && garage.offersDoorstep) || (initialMode === "workshop" && !garage.offersWorkshop) || (!initialMode && garage.offersDoorstep && (!garage.offersWorkshop || (garage.comesToYou && !garage.visitable))) ? "doorstep" : "workshop"
     });
-    const [spot, setSpot] = useState(() => (origin ? { lat: origin.lat, lng: origin.lng, address: "" } : { lat: undefined, lng: undefined, address: "" }));
+    const [spot, setSpot] = useState(() => (initialSpot ? { lat: initialSpot.lat, lng: initialSpot.lng, address: initialSpot.address || "" } : origin ? { lat: origin.lat, lng: origin.lng, address: "" } : { lat: undefined, lng: undefined, address: "" }));
     const canChooseMode = garage.offersWorkshop && garage.offersDoorstep;
     const [slots, setSlots] = useState({ loading: true, list: [], open: true });
     const [error, setError] = useState("");
@@ -396,7 +396,7 @@ function MyBookingsPanel() {
                                 {b.garagePhone && ACTIVE_BOOKINGS.includes(b.status) && (
                                     <a className="action-btn secondary" href={`tel:${b.garagePhone}`} title={`Call ${b.garagePhone}`}><i className="fas fa-phone" /></a>
                                 )}
-                                <button type="button" className="action-btn secondary" onClick={() => navigate("/profile", { state: { openBooking: b.id } })}>
+                                <button type="button" className="action-btn secondary" onClick={() => navigate("/bookings", { state: { openBooking: b.id } })}>
                                     {b.status === "Completed" && !b.rating ? "Rate" : "Details"}
                                 </button>
                             </div>
@@ -432,6 +432,7 @@ export default function Mechanics() {
     const [category, setCategory] = useState("all");
     const [openOnly, setOpenOnly] = useState(false);
     const [mode, setMode] = useState("all"); // all | workshop | doorstep
+    const [vehicleType, setVehicleType] = useState("all"); // all | car | bike | commercial
     const [sort, setSort] = useState("distance");
     const [radius, setRadius] = useState(10);
     const [search, setSearch] = useState("");
@@ -528,9 +529,11 @@ export default function Mechanics() {
         const list = garages.filter(g =>
             (category === "all" || g.services.some(s => s.category === category)) &&
             (!openOnly || g.live.open) &&
-            (mode === "all" || (mode === "doorstep" ? g.comesToYou : g.visitable)));
+            (mode === "all" || (mode === "doorstep" ? g.comesToYou : g.visitable)) &&
+            // Profiles without vehicle types (older ones) work on everything.
+            (vehicleType === "all" || !g.vehicleTypes || !g.vehicleTypes.length || g.vehicleTypes.includes(vehicleType)));
         return list.slice().sort((a, b) => (sort === "rating" ? (b.rating || 0) - (a.rating || 0) : a.distance - b.distance));
-    }, [garages, category, openOnly, mode, sort]);
+    }, [garages, category, openOnly, mode, vehicleType, sort]);
 
     // Markers for the filtered list
     useEffect(() => {
@@ -700,6 +703,12 @@ export default function Mechanics() {
                                 <option value="workshop">I'll visit a garage</option>
                                 <option value="doorstep">Comes to me</option>
                             </select>
+                            <select value={vehicleType} onChange={e => setVehicleType(e.target.value)} aria-label="Vehicle type">
+                                <option value="all">Any vehicle</option>
+                                <option value="car">Cars</option>
+                                <option value="bike">Bikes / scooters</option>
+                                <option value="commercial">Commercial</option>
+                            </select>
                             <select value={radius} onChange={e => setRadius(Number(e.target.value))} aria-label="Search radius">
                                 {[5, 10, 25, 50].map(km => <option key={km} value={km}>Within {km} km</option>)}
                             </select>
@@ -710,7 +719,7 @@ export default function Mechanics() {
                                 <div className="empty-list">
                                     <i className="fas fa-magnifying-glass" />
                                     {!center ? "Search a location or allow location access to see garages."
-                                        : garages.length ? "No garages match these filters."
+                                        : garages.length ? (vehicleType !== "all" ? `No garages here work on ${{ car: "cars", bike: "bikes", commercial: "commercial vehicles" }[vehicleType]} with these filters.` : "No garages match these filters.")
                                             : `No registered garages within ${radius} km yet.`}
                                     {center && !garages.length && nearest && (
                                         <div className="an-nearest">
@@ -746,6 +755,7 @@ export default function Mechanics() {
                                     </div>
                                     <div className="an-provider-tags">
                                         {providerTags(g).map(t => <span className={`an-ptag ${t.key}`} key={t.key}><i className={`fas ${t.icon}`} /> {t.text}</span>)}
+                                        {g.vehicleTypes && g.vehicleTypes.length > 0 && <span className="an-ptag veh"><i className={`fas ${g.vehicleTypes.length === 1 && g.vehicleTypes[0] === "bike" ? "fa-motorcycle" : "fa-car"}`} /> {g.vehicleTypes.map(v => ({ car: "Cars", bike: "Bikes", commercial: "Commercial" }[v])).join(" · ")}</span>}
                                     </div>
                                     <div className="service-tags">
                                         {g.serviceTags.slice(0, 4).map(s => <span className="service-tag" key={s}>{s}</span>)}

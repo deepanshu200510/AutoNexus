@@ -5,7 +5,7 @@ import dashboardCss from "../styles/pages/dashboard.css?inline";
 import useApiData from "../hooks/useApiData";
 import Modal from "../components/Modal";
 import VehicleForm, { formToPayload, validateVehicle } from "../components/VehicleForm";
-import { NotificationIconButton, ProfileShortcut, ThemeButton } from "../components/TopbarActions";
+import { NotificationIconButton, ProfileShortcut } from "../components/TopbarActions";
 import { api, emitDataChanged } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -279,8 +279,7 @@ export default function Dashboard() {
                     <div className="top-actions">
                         <div className="live-pill"><span /> LIVE SYNC</div>
                         <NotificationIconButton />
-                        <ThemeButton />
-                        <ProfileShortcut className="profile-btn" button />
+                        <ProfileShortcut />
                     </div>
                 </header>
 
